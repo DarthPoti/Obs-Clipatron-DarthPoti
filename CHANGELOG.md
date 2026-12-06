@@ -1,0 +1,13 @@
+# Historial de versiones
+
+## 0.1.0-beta.1 (sin publicar)
+Primera versión de prueba de Clipatron by DarthPoti.
+
+- Filtro de audio «Clipatron by DarthPoti» para el micrófono (no cambia el sonido).
+- Palabra de activación elegible (varias separadas por comas), reconocida en tu equipo con Vosk. Avisa si el modelo de voz no conoce la palabra.
+- Detección de gritos y subidas de voz respecto a tu voz normal, con sensibilidad Baja, Media o Alta.
+- Lectura anónima del chat de Twitch: picos de mensajes y oleadas de risas, con actividad del chat elegible (Automático o de menos de 10 a más de 300 mensajes por minuto).
+- Guarda el clip con el buffer de repetición de OBS tras un margen para la reacción, lo renombra con la fecha y el motivo y lo apunta en Clipatron-registro.csv.
+- Enciende el buffer al empezar el directo, avisa si es más corto que el clip y lo ajusta con un botón.
+- Atajos: guardar clip ahora, activar y pausar la detección.
+- Guía al instalar y al actualizar, y actualizador desde GitHub Releases.
