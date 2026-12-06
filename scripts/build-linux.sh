@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+# Clipatron by DarthPoti - compila el plugin para Linux x86_64
+# Copyright (C) 2026 DarthPoti
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# Requiere: gcc, libobs-dev (cabeceras y libobs), libcurl-dev
+# Uso: VOSK_DIR=/ruta/con/libvosk.so [MODEL_DIR=...] [VERSION=1.0.0] scripts/build-linux.sh
+set -euo pipefail
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+: "${VOSK_DIR:?Indica VOSK_DIR (carpeta con libvosk.so)}"
+VERSION=${VERSION:-1.0.0}
+OBS_INC=${OBS_INC:-/usr/include/obs}
+OUT="$ROOT/build/linux"
+NAME="Clipatron-$VERSION-linux-x86_64"
+PKG="$OUT/$NAME"
+rm -rf "$OUT"; mkdir -p "$PKG/clipatron/bin/64bit" "$PKG/clipatron/data"
+
+gcc -shared -fPIC -O2 -std=gnu11 -Wall -Wno-unused-parameter \
+  -DCLIPATRON_VERSION="\"$VERSION\"" -DCLIPATRON_UPDATER_POSIX \
+  -I"$OBS_INC" -I"$ROOT/include" "$ROOT"/src/*.c \
+  -o "$PKG/clipatron/bin/64bit/clipatron.so" \
+  -L"$VOSK_DIR" -l:libvosk.so -lobs -lobs-frontend-api -lcurl -lm -lpthread \
+  -Wl,-rpath,'$ORIGIN'
+cp "$VOSK_DIR/libvosk.so" "$PKG/clipatron/bin/64bit/"
+cp -r "$ROOT/data/." "$PKG/clipatron/data/"
+if [ -n "${MODEL_DIR:-}" ] && [ -d "$MODEL_DIR" ]; then
+  cp -r "$MODEL_DIR" "$PKG/clipatron/data/modelo-es"
+  "$ROOT/scripts/ajustar-modelo.sh" "$PKG/clipatron/data/modelo-es"
+else
+  echo "AVISO: sin modelo de voz; ver GUIA-INSTALACION.md"
+fi
+cp "$ROOT/LICENSE" "$ROOT/README.md" "$ROOT/GUIA-INSTALACION.md" "$ROOT/TERCEROS.md" "$PKG/"
+cat > "$PKG/instalar.sh" <<'SH'
+#!/usr/bin/env bash
+# Clipatron by DarthPoti - instala el plugin para tu usuario
+set -e
+DEST="${XDG_CONFIG_HOME:-$HOME/.config}/obs-studio/plugins"
+mkdir -p "$DEST"
+rm -rf "$DEST/clipatron"
+cp -r "$(dirname "$0")/clipatron" "$DEST/"
+echo "Clipatron instalado en $DEST/clipatron. Abre OBS y pon el filtro en tu micrófono."
+SH
+chmod +x "$PKG/instalar.sh"
+(cd "$OUT" && tar czf "$NAME.tar.gz" "$NAME")
+echo "Listo: $OUT/$NAME.tar.gz"

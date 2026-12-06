@@ -1,0 +1,119 @@
+# Clipatron by DarthPoti - compilacion y publicacion de versiones
+name: Compilar y publicar
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  OBS_TAG: 30.2.3
+  MODEL: vosk-model-small-es-0.42
+
+jobs:
+  windows:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Version
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then V="${GITHUB_REF#refs/tags/v}"; else V="0.0.0-dev"; fi
+          echo "VERSION=$V" >> "$GITHUB_ENV"
+      - name: Herramientas
+        run: sudo apt-get update && sudo apt-get install -y mingw-w64 nsis zip
+      - name: Pruebas del nucleo
+        run: |
+          gcc -O1 -Wall -o test_detect tests/test_detect.c src/detect.c -lm
+          ./test_detect
+      - name: Dependencias
+        run: |
+          git clone --depth 1 --branch "$OBS_TAG" https://github.com/obsproject/obs-studio.git deps/obs-studio
+          cd deps
+          pip download vosk==0.3.45 --no-deps --platform win_amd64 --only-binary=:all: -d .
+          python3 -m zipfile -e vosk-0.3.45-py3-none-win_amd64.whl whl
+          curl -fsSL -o modelo.zip "https://alphacephei.com/vosk/models/$MODEL.zip"
+          python3 -m zipfile -e modelo.zip .
+      - name: Compilar e instalador
+        run: |
+          OBS_LIBOBS=deps/obs-studio/libobs VOSK_DIR=deps/whl/vosk \
+          MODEL_DIR="deps/$MODEL" scripts/build-windows.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: |
+            build/windows/*.zip
+            build/windows/*-instalador.exe
+
+  linux:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Version
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then V="${GITHUB_REF#refs/tags/v}"; else V="0.0.0-dev"; fi
+          echo "VERSION=$V" >> "$GITHUB_ENV"
+      - name: Herramientas
+        run: sudo apt-get update && sudo apt-get install -y libobs-dev libcurl4-openssl-dev xvfb espeak-ng sox
+      - name: Dependencias
+        run: |
+          mkdir -p deps && cd deps
+          pip download vosk==0.3.45 --no-deps --platform manylinux_2_12_x86_64 --only-binary=:all: -d .
+          python3 -m zipfile -e vosk-0.3.45-*.whl whl
+          curl -fsSL -o modelo.zip "https://alphacephei.com/vosk/models/$MODEL.zip"
+          python3 -m zipfile -e modelo.zip .
+      - name: Compilar
+        run: VOSK_DIR=deps/whl/vosk MODEL_DIR="deps/$MODEL" scripts/build-linux.sh
+      - name: Prueba completa con OBS (voz sintetica y chat simulado)
+        run: CANAL_REAL=twitch tests/e2e.sh "build/linux/Clipatron-$VERSION-linux-x86_64/clipatron"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: build/linux/*.tar.gz
+
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Version
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then V="${GITHUB_REF#refs/tags/v}"; else V="0.0.0-dev"; fi
+          echo "VERSION=$V" >> "$GITHUB_ENV"
+      - name: Dependencias
+        run: |
+          git clone --depth 1 --branch "$OBS_TAG" https://github.com/obsproject/obs-studio.git deps/obs-studio
+          cd deps
+          pip3 download vosk==0.3.44 --no-deps --platform macosx_10_6_universal2 --only-binary=:all: -d . || \
+            python3 -m pip download vosk==0.3.44 --no-deps --platform macosx_10_6_universal2 --only-binary=:all: -d .
+          unzip -q vosk-0.3.44-*.whl -d whl
+          curl -fsSL -o modelo.zip "https://alphacephei.com/vosk/models/$MODEL.zip"
+          unzip -q modelo.zip
+      - name: Compilar
+        run: OBS_SRC=deps/obs-studio VOSK_DYLIB=deps/whl/vosk/libvosk.dyld MODEL_DIR="deps/$MODEL" scripts/build-macos.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos
+          path: build/macos/*.zip
+
+  publicar:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [windows, linux, macos]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Huellas SHA-256
+        run: cd dist && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt
+      - uses: softprops/action-gh-release@v2
+        with:
+          name: Clipatron ${{ github.ref_name }}
+          body_path: CHANGELOG.md
+          prerelease: ${{ contains(github.ref_name, '-') }}
+          files: dist/*

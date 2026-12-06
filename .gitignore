@@ -1,0 +1,7 @@
+build/
+*.o
+*.dll
+*.exe
+*.zip
+clipatron/
+__pycache__/
