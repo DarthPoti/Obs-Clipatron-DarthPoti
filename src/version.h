@@ -3,6 +3,6 @@
  * SPDX-License-Identifier: GPL-3.0-or-later */
 #pragma once
 #ifndef CLIPATRON_VERSION
-#define CLIPATRON_VERSION "0.1.0-beta.1"
+#define CLIPATRON_VERSION "0.1.0-beta.2"
 #endif
 #define CLIPATRON_REPO "DarthPoti/Obs-Clipatron-DarthPoti"
