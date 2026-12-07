@@ -1,6 +1,10 @@
 # Historial de versiones
 
-## 0.1.0-beta.1 (sin publicar)
+## 0.1.0-beta.2 (sin publicar)
+- Arreglado: en Windows OBS no cargaba el plugin («clipatron: Error» en el Gestor de plugins). Faltaba enlazar la biblioteca de red de Windows que usa el chat de Twitch.
+- La compilación de Windows ahora falla si vuelve a pasar algo así, en vez de generar un plugin que no carga.
+
+## 0.1.0-beta.1 - 2026-12-07
 Primera versión de prueba de Clipatron by DarthPoti.
 
 - Filtro de audio «Clipatron by DarthPoti» para el micrófono (no cambia el sonido).

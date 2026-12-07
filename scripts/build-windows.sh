@@ -31,7 +31,7 @@ for f in "$ROOT"/src/*.c; do
 done
 
 LDFLAGS="-shared -static-libgcc -Wl,--enable-stdcall-fixup"
-LIBS="$VOSK_DIR/libvosk.dll -Wl,-Bstatic -lwinpthread -Wl,-Bdynamic -lwinhttp -lwinmm -lbcrypt -lshell32 -luser32 -lm"
+LIBS="$VOSK_DIR/libvosk.dll -Wl,-Bstatic -lwinpthread -Wl,-Bdynamic -lwinhttp -lwinmm -lbcrypt -lshell32 -luser32 -lws2_32 -lm"
 
 # 1) enlazar sin libobs para saber que funciones vienen de obs.dll
 set +e
@@ -40,6 +40,12 @@ set -e
 grep -o "undefined reference to \`[^']*'" "$OUT/undef.log" | sed "s/undefined reference to \`//; s/'$//" | sort -u > "$OUT/undef.txt"
 { echo "LIBRARY obs.dll"; echo "EXPORTS"; grep -v '^obs_frontend_' "$OUT/undef.txt"; } > "$OUT/obs.def"
 { echo "LIBRARY obs-frontend-api.dll"; echo "EXPORTS"; grep '^obs_frontend_' "$OUT/undef.txt" || true; } > "$OUT/obs-frontend-api.def"
+# Seguridad: si se cuela una funcion del sistema (p. ej. de Winsock) como si
+# fuera de OBS, Windows no puede cargar el plugin. Mejor fallar aqui.
+if grep -E '^(__imp_|__WSA|WSA)' "$OUT/obs.def"; then
+  echo "ERROR: funciones del sistema tomadas como de obs.dll (falta una -l en LIBS)" >&2
+  exit 1
+fi
 echo "Funciones de libobs usadas: $(($(wc -l < "$OUT/obs.def") - 2)); de la interfaz: $(($(wc -l < "$OUT/obs-frontend-api.def") - 2))"
 $DLLTOOL -d "$OUT/obs.def" -l "$OUT/libobs.dll.a" -D obs.dll
 $DLLTOOL -d "$OUT/obs-frontend-api.def" -l "$OUT/libobs-frontend-api.dll.a" -D obs-frontend-api.dll
