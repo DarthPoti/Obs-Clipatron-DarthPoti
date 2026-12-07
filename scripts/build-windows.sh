@@ -42,7 +42,7 @@ grep -o "undefined reference to \`[^']*'" "$OUT/undef.log" | sed "s/undefined re
 { echo "LIBRARY obs-frontend-api.dll"; echo "EXPORTS"; grep '^obs_frontend_' "$OUT/undef.txt" || true; } > "$OUT/obs-frontend-api.def"
 # Seguridad: si se cuela una funcion del sistema (p. ej. de Winsock) como si
 # fuera de OBS, Windows no puede cargar el plugin. Mejor fallar aqui.
-if grep -E '^(__imp_|__WSA|WSA)' "$OUT/obs.def"; then
+if grep -E '^(__imp_|__WSA|WSA|os_fopen$)' "$OUT/obs.def"; then
   echo "ERROR: funciones del sistema tomadas como de obs.dll (falta una -l en LIBS)" >&2
   exit 1
 fi
