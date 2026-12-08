@@ -119,6 +119,9 @@ int main(int argc, char **argv)
 	/* CANAL=nombre: prueba tambien la conexion al chat de Twitch */
 	const char *canal = getenv("CANAL");
 	obs_data_set_bool(fs, "chat_activo", canal != NULL);
+	/* PRECISION=0/1/2: estricta, equilibrada (de serie), permisiva */
+	if (getenv("PRECISION"))
+		obs_data_set_int(fs, "precision", atoi(getenv("PRECISION")));
 	obs_data_set_bool(fs, "voz_activa", true); /* de serie viene apagada */
 	obs_data_set_string(fs, "canal", canal ? canal : "");
 	obs_source_t *filt = obs_source_create_private("clipatron_audio_filter", "clipatron", fs);

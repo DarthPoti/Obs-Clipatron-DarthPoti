@@ -37,6 +37,22 @@
 extern void clipatron_add_info(obs_properties_t *props, const char *text);
 
 enum { DEST_PC = 0, DEST_TWITCH = 1, DEST_AMBOS = 2 };
+enum { PREC_ESTRICTA = 0, PREC_EQUILIBRADA = 1, PREC_PERMISIVA = 2 };
+
+/* palabra oida por un reconocedor, con su tiempo dentro del audio */
+struct heard {
+	char w[48];
+	double s, e, conf;
+};
+/* activacion oida por el reconocedor de escucha, pendiente de contrastar */
+struct pending_hit {
+	bool used;
+	char phrase[128]; /* frase normalizada */
+	char text[160];
+	double s, e, conf;
+};
+#define HEARD_MAX 128
+#define PENDING_MAX 4
 
 struct clipatron {
 	obs_source_t *source;
@@ -54,6 +70,7 @@ struct clipatron {
 	char vocab_status[512];
 	char prev_text[128]; /* ultimo texto final oido (solo hilo de voz) */
 	double prev_time;
+	int precision; /* PREC_* */
 	int destino; /* DEST_* */
 	int duracion;
 	bool tw_marker;
@@ -76,7 +93,17 @@ struct clipatron {
 	int16_t *queue;
 	size_t q_head, q_count;
 	VoskModel *model;
-	VoskRecognizer *rec;
+	/* Dos reconocedores oyen el mismo audio (solo hilo de voz):
+	 * - rec ("escucha"): conoce tus frases y poco mas. No se le escapa tu
+	 *   palabra, pero tambien cree oirla donde no esta.
+	 * - rec_b ("contraste"): conoce ademas el vocabulario normal. Si en ese
+	 *   mismo instante oye con claridad otra cosa, la activacion no cuenta. */
+	VoskRecognizer *rec, *rec_b;
+	double stream_t;  /* segundos de audio dados a los dos */
+	double b_done;    /* hasta donde ha cerrado resultados rec_b */
+	struct heard heard[HEARD_MAX];
+	size_t heard_n;   /* total anadidas (indice circular) */
+	struct pending_hit pend[PENDING_MAX];
 	char *loaded_model_path;
 
 	/* motor */
@@ -126,7 +153,7 @@ static void lower_ascii(char *s)
 
 /* Construye la gramatica ["frase 1", "frase 2", "[unk]"] y comprueba que el
  * modelo conoce cada palabra. Devuelve NULL si no queda ninguna frase. */
-static char *build_grammar(struct clipatron *cp, const char *phrases)
+static char *build_grammar(struct clipatron *cp, const char *phrases, bool big)
 {
 	struct dstr g = {0}, unknown = {0};
 	int ok_phrases = 0;
@@ -187,10 +214,12 @@ static char *build_grammar(struct clipatron *cp, const char *phrases)
 		 * clip falso cada minuto). Con el, lo que dices se reconoce como
 		 * lo que es. Medido con 600 frases reales: de 101 falsos en 300
 		 * frases a 0, y la palabra de verdad sigue saltando (98 de 102). */
-		char *vf = obs_module_file("vocabulario-es.txt");
+		char *vf = big ? obs_module_file("vocabulario-es.txt") : NULL;
 		char *vocab = vf ? os_quick_read_utf8_file(vf) : NULL;
 		bfree(vf);
-		if (vocab) {
+		if (!big) {
+			/* el reconocedor de escucha va sin vocabulario */
+		} else if (vocab) {
 			dstr_cat(&all, ",");
 			for (const char *c = vocab; *c; c++)
 				dstr_cat_ch(&all, (*c == '\n' || *c == '\r' || *c == ' ') ? ',' : *c);
@@ -234,7 +263,7 @@ static char *build_grammar(struct clipatron *cp, const char *phrases)
 	else
 		snprintf(cp->vocab_status, sizeof(cp->vocab_status), "%s", T_("Trigger.Ok"));
 	pthread_mutex_unlock(&cp->mtx);
-	if (unknown.len)
+	if (unknown.len && !big)
 		blog(LOG_WARNING, "[Clipatron] el modelo de voz no conoce: %s", unknown.array);
 	dstr_free(&unknown);
 	if (!ok_phrases) {
@@ -243,6 +272,8 @@ static char *build_grammar(struct clipatron *cp, const char *phrases)
 	}
 	return g.array;
 }
+
+static void free_recognizers(struct clipatron *cp);
 
 static void load_model(struct clipatron *cp)
 {
@@ -254,10 +285,7 @@ static void load_model(struct clipatron *cp)
 		bfree(mp);
 		return;
 	}
-	if (cp->rec) {
-		vosk_recognizer_free(cp->rec);
-		cp->rec = NULL;
-	}
+	free_recognizers(cp);
 	if (cp->model) {
 		vosk_model_free(cp->model);
 		cp->model = NULL;
@@ -274,154 +302,290 @@ static void load_model(struct clipatron *cp)
 	cp->rebuild_grammar = true;
 }
 
+static void free_recognizers(struct clipatron *cp)
+{
+	if (cp->rec)
+		vosk_recognizer_free(cp->rec);
+	if (cp->rec_b)
+		vosk_recognizer_free(cp->rec_b);
+	cp->rec = cp->rec_b = NULL;
+	cp->stream_t = cp->b_done = 0.0;
+	cp->heard_n = 0;
+	memset(cp->pend, 0, sizeof(cp->pend));
+	cp->prev_text[0] = 0;
+}
+
 static void rebuild_recognizer(struct clipatron *cp)
 {
 	cp->rebuild_grammar = false;
-	if (cp->rec) {
-		vosk_recognizer_free(cp->rec);
-		cp->rec = NULL;
-	}
+	free_recognizers(cp);
 	pthread_mutex_lock(&cp->mtx);
 	char *phrases = bstrdup(cp->phrases);
 	pthread_mutex_unlock(&cp->mtx);
-	char *grm = build_grammar(cp, phrases);
-	/* Gramatica cerrada: el reconocedor solo elige entre tus frases, unas
-	 * palabras "senuelo" que suenan parecido y [unk] (cualquier otra cosa).
-	 * Asi reconoce bien una palabra suelta gritada, y los senuelos evitan
-	 * que "clic" se tome por "clip". */
-	if (cp->model && grm) {
+	char *grm = build_grammar(cp, phrases, false);
+	char *grm_b = build_grammar(cp, phrases, true);
+	if (cp->model && grm && grm_b) {
 		cp->rec = vosk_recognizer_new_grm(cp->model, (float)REC_RATE, grm);
-		if (cp->rec)
-			vosk_recognizer_set_words(cp->rec, 1); /* confianza por palabra */
-		if (cp->rec)
-			blog(LOG_INFO, "[Clipatron] palabra de activacion: \"%s\" (vocabulario de %d palabras)", phrases,
-			     (int)count_words(grm));
+		cp->rec_b = vosk_recognizer_new_grm(cp->model, (float)REC_RATE, grm_b);
+		if (cp->rec && cp->rec_b) {
+			/* tiempos y confianza por palabra */
+			vosk_recognizer_set_words(cp->rec, 1);
+			vosk_recognizer_set_words(cp->rec_b, 1);
+			blog(LOG_INFO, "[Clipatron] palabra de activacion: \"%s\" (vocabulario de contraste: %d palabras)",
+			     phrases, (int)count_words(grm_b));
+		} else {
+			free_recognizers(cp);
+		}
 	}
 	bfree(grm);
+	bfree(grm_b);
 	bfree(phrases);
 }
 
-/* Confianza minima (0 a 1) que da el reconocedor a tu palabra para contar.
- * Medido con habla real: las de verdad salen casi siempre por encima de
- * 0,7 y las confundidas suelen quedar por debajo de 0,6. */
-#define TRIGGER_MIN_CONF 0.65
-
-/* Busca tus frases en las palabras del resultado final y devuelve la
- * confianza de la mejor coincidencia (la de su palabra mas dudosa), o -1
- * si ninguna frase esta entera en este resultado. */
-static double trigger_conf(const char *phrases, obs_data_array_t *res)
+/* Lee {"result":[{"conf","start","end","word"}...],"text":"..."} */
+static size_t parse_result(const char *json, struct heard *out, size_t max, char *text, size_t text_size)
 {
-	enum { MAXW = 64 };
-	char words[MAXW][48];
-	double conf[MAXW];
-	size_t nw = 0, total = res ? obs_data_array_count(res) : 0;
-	for (size_t i = 0; i < total && nw < MAXW; i++) {
+	size_t n = 0;
+	if (text_size)
+		text[0] = 0;
+	obs_data_t *d = obs_data_create_from_json(json);
+	if (!d)
+		return 0;
+	if (text_size)
+		snprintf(text, text_size, "%s", obs_data_get_string(d, "text"));
+	obs_data_array_t *res = obs_data_get_array(d, "result");
+	size_t total = res ? obs_data_array_count(res) : 0;
+	for (size_t i = 0; i < total && n < max; i++) {
 		obs_data_t *it = obs_data_array_item(res, i);
-		clip_text_normalize(obs_data_get_string(it, "word"), words[nw], sizeof(words[nw]));
-		conf[nw] = obs_data_get_double(it, "conf");
+		clip_text_normalize(obs_data_get_string(it, "word"), out[n].w, sizeof(out[n].w));
+		out[n].s = obs_data_get_double(it, "start");
+		out[n].e = obs_data_get_double(it, "end");
+		out[n].conf = obs_data_get_double(it, "conf");
 		obs_data_release(it);
-		if (words[nw][0])
-			nw++;
+		if (out[n].w[0])
+			n++;
 	}
-	double best = -1.0;
+	obs_data_array_release(res);
+	obs_data_release(d);
+	return n;
+}
+
+/* Parte una frase normalizada en palabras (modifica ph). */
+static size_t split_words(char *ph, char **tok, size_t max)
+{
+	size_t nt = 0;
+	for (char *c = ph; *c && nt < max;) {
+		while (*c == ' ')
+			c++;
+		if (!*c)
+			break;
+		tok[nt++] = c;
+		while (*c && *c != ' ')
+			c++;
+		if (*c)
+			*c++ = 0;
+	}
+	return nt;
+}
+
+/* Busca tus frases enteras en las palabras de un resultado. Devuelve true
+ * con la mejor coincidencia: su confianza (la de su palabra mas dudosa),
+ * cuando empieza y acaba, y la frase. */
+static bool find_trigger(const char *phrases, const struct heard *w, size_t nw, struct pending_hit *hit)
+{
+	bool found = false;
 	const char *p = phrases ? phrases : "";
 	while (*p) {
 		size_t n = strcspn(p, ",");
-		char raw[256], ph[256];
+		char raw[256], ph[256], copy[256];
 		if (n >= sizeof(raw))
 			n = sizeof(raw) - 1;
 		memcpy(raw, p, n);
 		raw[n] = 0;
 		clip_text_normalize(raw, ph, sizeof(ph));
-		/* palabras de la frase */
+		snprintf(copy, sizeof(copy), "%s", ph);
 		char *tok[16];
-		size_t nt = 0;
-		for (char *c = ph; *c && nt < 16;) {
-			while (*c == ' ')
-				c++;
-			if (!*c)
-				break;
-			tok[nt++] = c;
-			while (*c && *c != ' ')
-				c++;
-			if (*c)
-				*c++ = 0;
-		}
+		size_t nt = split_words(copy, tok, 16);
 		for (size_t i = 0; nt && i + nt <= nw; i++) {
 			double m = 1.0;
 			size_t k = 0;
 			for (; k < nt; k++) {
-				if (strcmp(words[i + k], tok[k]) != 0)
+				if (strcmp(w[i + k].w, tok[k]) != 0)
 					break;
-				if (conf[i + k] < m)
-					m = conf[i + k];
+				if (w[i + k].conf < m)
+					m = w[i + k].conf;
 			}
-			if (k == nt && m > best)
-				best = m;
+			if (k == nt && (!found || m > hit->conf)) {
+				found = true;
+				hit->conf = m;
+				hit->s = w[i].s;
+				hit->e = w[i + nt - 1].e;
+				snprintf(hit->phrase, sizeof(hit->phrase), "%.127s", ph);
+			}
 		}
 		p += strcspn(p, ",");
 		if (*p == ',')
 			p++;
 	}
-	return best;
+	return found;
 }
 
-/* Solo se miran los resultados FINALES (cuando acabas la frase o haces una
- * pausa), no los provisionales: mientras hablas el reconocedor prueba
- * hipotesis que luego descarta, y con ellas salian clips falsos. */
-static void check_text(struct clipatron *cp, const char *json)
+static void fire_trigger(struct clipatron *cp, const char *text, const char *detail)
 {
-	obs_data_t *d = obs_data_create_from_json(json);
-	if (!d)
-		return;
+	pthread_mutex_lock(&cp->mtx);
+	bool ok = !cp->paused && cp->trigger_on;
+	bool fired = ok && clip_engine_force(&cp->engine, "palabra de activacion", now_s());
+	pthread_mutex_unlock(&cp->mtx);
+	if (fired)
+		blog(LOG_INFO, "[Clipatron] momento detectado: palabra de activacion (\"%s\"%s)", text, detail);
+}
+
+/* Resultado final del reconocedor de escucha: si trae una de tus frases,
+ * queda pendiente de contrastar. Solo se miran resultados finales (cuando
+ * acabas la frase o haces una pausa): mientras hablas el reconocedor
+ * prueba hipotesis que luego descarta, y con ellas salian clips falsos. */
+static void on_listen_result(struct clipatron *cp, const char *json)
+{
+	struct heard w[64];
 	char text[512];
-	snprintf(text, sizeof(text), "%s", obs_data_get_string(d, "text"));
-	obs_data_array_t *res = obs_data_get_array(d, "result");
-	if (!text[0]) {
-		obs_data_array_release(res);
-		obs_data_release(d);
+	size_t nw = parse_result(json, w, 64, text, sizeof(text));
+	if (!text[0])
 		return;
-	}
 	if (getenv("CLIPATRON_DEBUG"))
 		blog(LOG_INFO, "[Clipatron] oido: %s", text);
-	/* una pausa a mitad de frase («marca... eso») parte lo oido en dos:
-	 * se compara tambien con el final anterior si fue hace poco */
-	double t_now = now_s();
-	char both[1100];
-	if (cp->prev_text[0] && t_now - cp->prev_time < 2.5)
-		snprintf(both, sizeof(both), "%s %s", cp->prev_text, text);
-	else
-		snprintf(both, sizeof(both), "%s", text);
 	pthread_mutex_lock(&cp->mtx);
-	bool alone = clip_trigger_match(cp->phrases, text);
-	bool hit = !cp->paused && cp->trigger_on &&
-		   (alone || clip_trigger_match(cp->phrases, both));
-	double conf = hit && alone ? trigger_conf(cp->phrases, res) : -1.0;
-	/* conf < 0: la frase viene partida entre dos resultados; no se puede
-	 * medir y se acepta */
-	bool doubtful = hit && conf >= 0.0 && conf < TRIGGER_MIN_CONF;
-	bool fired = hit && !doubtful && clip_engine_force(&cp->engine, "palabra de activacion", t_now);
+	char *phrases = bstrdup(cp->phrases);
 	pthread_mutex_unlock(&cp->mtx);
-	obs_data_array_release(res);
-	obs_data_release(d);
-	/* si lo oido ya era una activacion completa no se arrastra al siguiente
-	 * texto: si no, «clip» + lo que dijeras despues contaba como otro clip */
-	if (alone || hit) {
+	struct pending_hit hit = {0};
+	if (find_trigger(phrases, w, nw, &hit)) {
+		hit.used = true;
+		snprintf(hit.text, sizeof(hit.text), "%.150s", text);
+		size_t slot = 0;
+		for (size_t i = 0; i < PENDING_MAX; i++)
+			if (!cp->pend[i].used) {
+				slot = i;
+				break;
+			}
+		cp->pend[slot] = hit;
 		cp->prev_text[0] = 0;
 	} else {
-		const char *tail = text;
-		size_t tl = strlen(tail);
-		if (tl >= sizeof(cp->prev_text)) /* basta con el final de la frase */
-			tail += tl - (sizeof(cp->prev_text) - 1);
-		snprintf(cp->prev_text, sizeof(cp->prev_text), "%.127s", tail);
-		cp->prev_time = t_now;
+		/* una pausa a mitad de frase («marca... eso») parte lo oido en
+		 * dos: se compara tambien con el final anterior si fue hace poco.
+		 * Ahi no hay tiempos que contrastar y cuenta directamente. */
+		double t_now = now_s();
+		char both[1100];
+		bool joined = cp->prev_text[0] && t_now - cp->prev_time < 2.5;
+		if (joined)
+			snprintf(both, sizeof(both), "%s %s", cp->prev_text, text);
+		if (joined && clip_trigger_match(phrases, both)) {
+			cp->prev_text[0] = 0;
+			fire_trigger(cp, both, ", frase con pausa");
+		} else {
+			const char *tail = text;
+			size_t tl = strlen(tail);
+			if (tl >= sizeof(cp->prev_text)) /* basta con el final */
+				tail += tl - (sizeof(cp->prev_text) - 1);
+			snprintf(cp->prev_text, sizeof(cp->prev_text), "%.127s", tail);
+			cp->prev_time = t_now;
+		}
 	}
-	if (fired)
-		blog(LOG_INFO, "[Clipatron] momento detectado: palabra de activacion (\"%s\", confianza %.2f)", both,
-		     conf);
-	else if (doubtful)
-		blog(LOG_INFO, "[Clipatron] palabra de activacion dudosa, no cuenta (\"%s\", confianza %.2f)", both,
-		     conf);
+	bfree(phrases);
+}
+
+/* Resultado final del reconocedor de contraste: se apuntan sus palabras. */
+static void on_contrast_result(struct clipatron *cp, const char *json)
+{
+	struct heard w[64];
+	size_t nw = parse_result(json, w, 64, NULL, 0);
+	for (size_t i = 0; i < nw; i++)
+		cp->heard[cp->heard_n++ % HEARD_MAX] = w[i];
+	cp->b_done = cp->stream_t;
+}
+
+/* Contrasta una activacion pendiente con lo que oyo el otro reconocedor
+ * en ese mismo instante.
+ *   suya:  confianza con la que el de contraste oyo tambien tu frase (-1 no)
+ *   otra:  confianza con la que oyo OTRA palabra en ese hueco (0 = nada)
+ * Medido con 8 palabras, 224 min de habla real sin ellas y 432 voces de
+ * prueba diciendolas (clips falsos / aciertos con voces de prueba):
+ *   sin contraste 116 / 88 %; permisiva 25 / 84 %; equilibrada 4 / 78 %;
+ *   estricta 1 / 63 %. Con habla real las tres aciertan 28-29 de 30. */
+static void decide_hit(struct clipatron *cp, struct pending_hit *h)
+{
+	char copy[128];
+	char *tok[16];
+	snprintf(copy, sizeof(copy), "%s", h->phrase);
+	size_t nt = split_words(copy, tok, 16);
+	double tokc[16];
+	for (size_t k = 0; k < nt; k++)
+		tokc[k] = -1.0;
+	double other = 0.0, len = h->e - h->s;
+	if (len < 0.05)
+		len = 0.05;
+	size_t have = cp->heard_n < HEARD_MAX ? cp->heard_n : HEARD_MAX;
+	for (size_t i = 0; i < have; i++) {
+		const struct heard *b = &cp->heard[i];
+		double ov = (h->e < b->e ? h->e : b->e) - (h->s > b->s ? h->s : b->s);
+		if (ov <= 0.0)
+			continue;
+		bool mine = false;
+		for (size_t k = 0; k < nt; k++)
+			if (strcmp(b->w, tok[k]) == 0) {
+				mine = true;
+				if (b->conf > tokc[k])
+					tokc[k] = b->conf;
+			}
+		if (!mine) {
+			double f = 2.0 * ov / len;
+			double c = b->conf * (f < 1.0 ? f : 1.0);
+			if (c > other)
+				other = c;
+		}
+	}
+	double own = nt ? 1.0 : -1.0;
+	for (size_t k = 0; k < nt; k++)
+		if (tokc[k] < own)
+			own = tokc[k];
+	pthread_mutex_lock(&cp->mtx);
+	int prec = cp->precision;
+	pthread_mutex_unlock(&cp->mtx);
+	bool ok;
+	if (prec == PREC_ESTRICTA)
+		ok = own >= 0.5;
+	else if (prec == PREC_PERMISIVA)
+		ok = own >= 0.4 || other < 0.6;
+	else
+		ok = own >= 0.4 || (h->conf >= 0.95 && other < 0.5);
+	char detail[96];
+	snprintf(detail, sizeof(detail), ", confianza %.2f, contraste %.2f, otra %.2f", h->conf, own, other);
+	if (ok)
+		fire_trigger(cp, h->text, detail);
+	else
+		blog(LOG_INFO, "[Clipatron] palabra de activacion dudosa, no cuenta (\"%s\"%s)", h->text, detail);
+	h->used = false;
+}
+
+static void feed_recognizers(struct clipatron *cp, const int16_t *chunk, size_t got)
+{
+	if (vosk_recognizer_accept_waveform_s(cp->rec, chunk, (int)got) == 1)
+		on_listen_result(cp, vosk_recognizer_result(cp->rec));
+	bool b_final = vosk_recognizer_accept_waveform_s(cp->rec_b, chunk, (int)got) == 1;
+	cp->stream_t += (double)got / REC_RATE;
+	if (b_final)
+		on_contrast_result(cp, vosk_recognizer_result(cp->rec_b));
+	for (size_t i = 0; i < PENDING_MAX; i++) {
+		struct pending_hit *h = &cp->pend[i];
+		if (!h->used)
+			continue;
+		if (cp->b_done < h->e + 0.05) {
+			/* el de contraste aun no ha cerrado ese trozo: se espera
+			 * hasta 2,5 s y entonces se le pide que cierre */
+			if (cp->stream_t - h->e < 2.5)
+				continue;
+			on_contrast_result(cp, vosk_recognizer_final_result(cp->rec_b));
+		}
+		decide_hit(cp, h);
+	}
 }
 
 static void *rec_thread(void *data)
@@ -454,8 +618,7 @@ static void *rec_thread(void *data)
 			pthread_mutex_unlock(&cp->q_mtx);
 			if (!got)
 				break;
-			if (vosk_recognizer_accept_waveform_s(cp->rec, chunk, (int)got) == 1)
-				check_text(cp, vosk_recognizer_result(cp->rec));
+			feed_recognizers(cp, chunk, got);
 		}
 	}
 	return NULL;
@@ -636,6 +799,7 @@ static void cp_update(void *data, obs_data_t *settings)
 	cp->voice_on = obs_data_get_bool(settings, "voz_activa");
 	cp->chat_on = obs_data_get_bool(settings, "chat_activo");
 	cp->sens = (enum clip_sens)obs_data_get_int(settings, "voz_sensibilidad");
+	cp->precision = (int)obs_data_get_int(settings, "precision");
 	cp->activity = (enum clip_chat_activity)obs_data_get_int(settings, "chat_actividad");
 	bool autostart = obs_data_get_bool(settings, "auto_buffer");
 	cp->destino = (int)obs_data_get_int(settings, "destino");
@@ -672,6 +836,7 @@ static void cp_defaults(obs_data_t *s)
 	obs_data_set_default_string(s, "canal", "");
 	obs_data_set_default_int(s, "chat_actividad", CLIP_CHAT_AUTO);
 	obs_data_set_default_int(s, "sensibilidad", 1);
+	obs_data_set_default_int(s, "precision", PREC_EQUILIBRADA);
 	obs_data_set_default_int(s, "pausa_s", 30);
 	obs_data_set_default_int(s, "duracion_s", 60);
 	obs_data_set_default_int(s, "reaccion_s", 10);
@@ -827,6 +992,11 @@ static obs_properties_t *cp_properties(void *data)
 	g = obs_properties_create();
 	p = obs_properties_add_text(g, "palabra", T_("Trigger"), OBS_TEXT_DEFAULT);
 	obs_property_set_long_description(p, T_("Trigger.Ayuda"));
+	p = obs_properties_add_list(g, "precision", T_("Precision"), OBS_COMBO_TYPE_LIST, OBS_COMBO_FORMAT_INT);
+	obs_property_list_add_int(p, T_("Precision.Estricta"), PREC_ESTRICTA);
+	obs_property_list_add_int(p, T_("Precision.Equilibrada"), PREC_EQUILIBRADA);
+	obs_property_list_add_int(p, T_("Precision.Permisiva"), PREC_PERMISIVA);
+	obs_property_set_long_description(p, T_("Precision.Ayuda"));
 	if (cp) {
 		char status[512];
 		pthread_mutex_lock(&cp->mtx);
@@ -970,8 +1140,7 @@ static void cp_destroy(void *data)
 	clip_chat_stop(cp->chat);
 	if (cp->autostart_ref)
 		clip_replay_autostart_ref(false);
-	if (cp->rec)
-		vosk_recognizer_free(cp->rec);
+	free_recognizers(cp);
 	if (cp->model)
 		vosk_model_free(cp->model);
 	if (cp->resampler)
