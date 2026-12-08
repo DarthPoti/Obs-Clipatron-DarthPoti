@@ -38,7 +38,7 @@ Los clips se guardan en la misma carpeta que tus grabaciones.
 2. **+** → **Clipatron by DarthPoti**. Ponlo solo en una fuente: tu micrófono.
 3. Revisa los ajustes:
    - **Qué hacer al detectar un momento**: duración del clip y margen para la reacción. Si el buffer es más corto de lo necesario, pulsa «Ajustar el buffer».
-   - **Palabra de activación**: escribe la tuya (puedes poner varias separadas por comas, como «clip, guarda eso»). Solo reacciona a esas palabras. Si sale un aviso de que el modelo de voz no la conoce, elige otra. Pruébala diciéndola en voz alta.
+   - **Palabras o frases de activación**: escribe las tuyas, palabras sueltas o frases enteras separadas por comas (como «clip, marca eso, menuda jugada»). Solo reacciona a eso; una frase salta solo si la dices entera. Si sale un aviso de que el modelo de voz no la conoce, elige otra. Pruébala diciéndola en voz alta.
    - **Voz fuerte y gritos** (apagado de serie): marca la casilla del grupo si quieres clips cuando gritas. Sensibilidad Media.
    - **Chat de Twitch** (apagado de serie): marca la casilla, escribe tu nombre de canal y la actividad normal de tu chat (o Automático).
    - **Cuándo guardar**: si salen demasiados clips, baja la sensibilidad o sube la pausa; si se escapan momentos, súbela.

@@ -12,7 +12,7 @@ Autor: DarthPoti · Licencia GPL-3.0-or-later · Windows, macOS y Linux · OBS 3
 
 Pones el filtro **Clipatron by DarthPoti** en tu micrófono y, durante el directo, guarda un clip cuando:
 
-- **Dices tu palabra de activación** (por defecto «clip»; la eliges tú, y puedes poner varias separadas por comas, como «clip, guarda eso»). Reconocimiento de voz local con Vosk, sin internet.
+- **Dices tu palabra o frase de activación** (por defecto «clip»; la eliges tú). Pueden ser palabras sueltas o frases enteras, varias separadas por comas, como «clip, marca eso, menuda jugada». Reconocimiento de voz local con Vosk, sin internet.
 
 Y, si los activas (vienen apagados de serie):
 

@@ -20,6 +20,8 @@ frases() { out=$1; shift; files=(); i=0; sox -n -r 22050 -c 1 "$W/sil.wav" trim 
 
 frases clip "qué jugada más buena" "clip" "venga seguimos"
 frases bingo "bueno chicos vamos allá" "bingo" "sigamos con la partida"
+frases marca "bueno chicos vamos allá" "marca eso" "sigamos con la partida"
+frases eso "eso no lo marca nadie" "la jugada de antes"
 frases nada "he hecho clic en el botón de la tienda" "hoy vamos a jugar un rato con vosotros"
 # a 140 la voz sintetica dice «clip» tan rapido que el modelo duda con
 # «clic» segun como caiga el audio (fallaba 1 de cada 4 veces): a 125 es
@@ -44,6 +46,8 @@ caso() { # nombre, wav, palabra, esperadas, [variables...]
 caso "palabra clip" clip clip 1 VOZ=0
 caso "palabra bingo" bingo bingo 1
 caso "palabra dentro de una frase" frase clip 1
+caso "frase de varias palabras" marca "clip, marca eso, menuda jugada" 1
+caso "frase a medias no salta" eso "clip, marca eso, menuda jugada" 0
 caso "clic no es clip" nada clip 0 VOZ=0
 caso "grito" conGrito clip 0 VOZ=1
 caso "hablar normal no salta" normal clip 0 VOZ=0

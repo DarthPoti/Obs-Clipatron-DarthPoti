@@ -30,6 +30,9 @@
 #define REC_CHUNK 1600 /* 100 ms */
 /* palabras parecidas a las de activacion habituales y muy frecuentes */
 #define DECOYS "clic,chip,lista,listo,si,no,que,vale,bien,mira,dale,venga,eso,esto,vamos,tio,bueno"
+/* palabras de enlace: con una frase de activacion (por ejemplo «marca eso»)
+ * dejan que el modelo oiga «la marca» como lo que es y no fuerce la frase */
+#define DECOYS_FRASE "el,la,los,las,lo,le,de,a,en,un,una,y,me,te,se,mi,tu"
 
 extern void clipatron_add_info(obs_properties_t *props, const char *text);
 
@@ -49,6 +52,8 @@ struct clipatron {
 	struct clip_engine engine;
 	struct clip_chatrate chatrate;
 	char vocab_status[512];
+	char prev_text[128]; /* ultimo texto final oido (solo hilo de voz) */
+	double prev_time;
 	int destino; /* DEST_* */
 	int duracion;
 	bool tw_marker;
@@ -155,18 +160,39 @@ static char *build_grammar(struct clipatron *cp, const char *phrases)
 			p++;
 	}
 	if (ok_phrases) {
-		/* senuelos que no sean una de tus frases */
-		const char *dec = DECOYS;
-		while (*dec) {
+		/* senuelos que no sean una de tus frases. Si hay frases de varias
+		 * palabras, se anaden palabras de enlace y cada palabra suelta de
+		 * tus frases: asi una frase dicha a medias no se completa sola (la
+		 * frase entera se sigue reconociendo, porque se compara el texto) */
+		struct dstr all = {0}, added = {0};
+		dstr_copy(&all, DECOYS);
+		if (strchr(phrases, ' ')) {
+			dstr_cat(&all, "," DECOYS_FRASE ",");
+			for (const char *c = phrases; *c; c++)
+				dstr_cat_ch(&all, *c == ' ' ? ',' : *c);
+		}
+		dstr_copy(&added, ",");
+		const char *dec = all.array;
+		while (dec && *dec) {
 			size_t dn = strcspn(dec, ",");
 			char *d = bstrdup_n(dec, dn);
-			if (*d && !clip_trigger_match(phrases, d) && (!cp->model || vosk_model_find_word(cp->model, d) >= 0))
+			lower_ascii(d);
+			struct dstr key = {0};
+			dstr_printf(&key, ",%s,", d);
+			if (*d && !strstr(added.array, key.array) && !clip_trigger_match(phrases, d) &&
+			    !strchr(d, '"') && !strchr(d, '\\') &&
+			    (!cp->model || vosk_model_find_word(cp->model, d) >= 0)) {
 				dstr_catf(&g, ", \"%s\"", d);
+				dstr_catf(&added, "%s,", d);
+			}
+			dstr_free(&key);
 			bfree(d);
 			dec += dn;
 			if (*dec == ',')
 				dec++;
 		}
+		dstr_free(&all);
+		dstr_free(&added);
 	}
 	dstr_cat(&g, ok_phrases ? ", \"[unk]\"]" : "]");
 
@@ -267,13 +293,30 @@ static void check_text(struct clipatron *cp, const char *json, bool final)
 		return;
 	if (getenv("CLIPATRON_DEBUG"))
 		blog(LOG_INFO, "[Clipatron] oido (%s): %s", final ? "final" : "parcial", text);
+	/* una pausa a mitad de frase («guarda... eso») parte lo oido en dos:
+	 * se compara tambien con el final anterior si fue hace poco */
+	double t_now = now_s();
+	char both[1100];
+	if (cp->prev_text[0] && t_now - cp->prev_time < 2.5)
+		snprintf(both, sizeof(both), "%s %s", cp->prev_text, text);
+	else
+		snprintf(both, sizeof(both), "%s", text);
+	if (final) {
+		const char *tail = text;
+		size_t tl = strlen(tail);
+		if (tl >= sizeof(cp->prev_text)) /* basta con el final de la frase */
+			tail += tl - (sizeof(cp->prev_text) - 1);
+		snprintf(cp->prev_text, sizeof(cp->prev_text), "%.127s", tail);
+		cp->prev_time = t_now;
+	}
 	pthread_mutex_lock(&cp->mtx);
 	bool hit = !cp->paused && cp->trigger_on &&
-		   clip_trigger_match(cp->phrases, text);
+		   clip_trigger_match(cp->phrases, both);
 	bool fired = hit && clip_engine_force(&cp->engine, "palabra de activacion", now_s());
 	pthread_mutex_unlock(&cp->mtx);
 	if (fired) {
-		blog(LOG_INFO, "[Clipatron] momento detectado: palabra de activacion (\"%s\")", text);
+		blog(LOG_INFO, "[Clipatron] momento detectado: palabra de activacion (\"%s\")", both);
+		cp->prev_text[0] = 0;
 		vosk_recognizer_reset(cp->rec); /* que no vuelva a saltar con lo mismo */
 	}
 }

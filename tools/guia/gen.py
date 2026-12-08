@@ -16,8 +16,8 @@ T = {
   dest='Dónde guardar el clip', d1='En mi PC (buffer de repetición)', d2='En mi canal de Twitch', d3='En mi PC y en Twitch',
   dur='Duración del clip', buf='Buffer de repetición: 70 s',
   tw='Clips en Twitch', conn='Conectar con Twitch', act='twitch.tv/activate', code='Código', ok='Conectado a Twitch como', you='tu_canal', auth='Autorizar',
-  trig='Palabra de activación (trigger)', word='Palabra o frase', say='¡Clip!', saved='Clip guardado',
-  chat='Chat de Twitch', voz='Voz fuerte y gritos', off='Desactivado de serie', learn='Aprende cómo hablas y salta al gritar', spikes='Picos de mensajes y risas', ex='clip, guarda eso', canal='Canal de Twitch', actv='Actividad normal del chat', auto='Automático', sens='Sensibilidad', media='Media', pausa='Pausa entre clips',
+  trig='Palabra o frase de activación (trigger)', word='Palabras o frases', say='¡Clip!', saved='Clip guardado',
+  chat='Chat de Twitch', voz='Voz fuerte y gritos', off='Desactivado de serie', learn='Aprende cómo hablas y salta al gritar', spikes='Picos de mensajes y risas', ex='clip, marca eso, menuda jugada', canal='Canal de Twitch', actv='Actividad normal del chat', auto='Automático', sens='Sensibilidad', media='Media', pausa='Pausa entre clips',
   done='¡LISTO!', folder='Carpeta de grabaciones', hk='Atajo: guardar clip ahora', panel='Panel de creador › Clips',
  ),
  'en': dict(
@@ -29,8 +29,8 @@ T = {
   dest='Where to save the clip', d1='On my PC (replay buffer)', d2='On my Twitch channel', d3='On my PC and on Twitch',
   dur='Clip length', buf='Replay buffer: 70 s',
   tw='Twitch clips', conn='Connect to Twitch', act='twitch.tv/activate', code='Code', ok='Connected to Twitch as', you='your_channel', auth='Authorize',
-  trig='Trigger word', word='Word or phrase', say='Clip!', saved='Clip saved',
-  chat='Twitch chat', voz='Loud voice and shouts', off='Off by default', learn='Learns how you talk, fires on shouts', spikes='Message spikes and laughter', ex='clip, save that', canal='Twitch channel', actv='Usual chat activity', auto='Automatic', sens='Sensitivity', media='Medium', pausa='Pause between clips',
+  trig='Trigger word or phrase', word='Words or phrases', say='Clip!', saved='Clip saved',
+  chat='Twitch chat', voz='Loud voice and shouts', off='Off by default', learn='Learns how you talk, fires on shouts', spikes='Message spikes and laughter', ex='clip, marca eso, menuda jugada', canal='Twitch channel', actv='Usual chat activity', auto='Automatic', sens='Sensitivity', media='Medium', pausa='Pause between clips',
   done='ALL SET!', folder='Recordings folder', hk='Hotkey: save clip now', panel='Creator Dashboard › Clips',
  ),
 }
@@ -162,7 +162,7 @@ def p5(t):
     return page(f'''
 <div class="win" style="left:20px;top:40px;width:330px;height:150px">
  <div class="wt">☑ {e(t['trig'])}</div>
- <div style="padding:22px 10px">{row(t['word'], field(t['ex'], 160), 'hl')}</div>
+ <div style="padding:22px 10px">{row(t['word'], field(t['ex'], 200), 'hl')}</div>
 </div>
 <div style="position:absolute;left:378px;top:34px;width:150px;height:70px;background:{LIGHT};color:{BG};border-radius:16px;font:bold 26px/70px 'DejaVu Sans';text-align:center">🎙 {e(t['say'])}</div>
 <div style="position:absolute;left:420px;top:100px;width:0;height:0;border-left:12px solid transparent;border-right:12px solid transparent;border-top:16px solid {LIGHT}"></div>
