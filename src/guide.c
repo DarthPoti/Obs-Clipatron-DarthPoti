@@ -191,8 +191,11 @@ static char *guide_image(const char *name)
 {
 	struct dstr rel = {0};
 	dstr_printf(&rel, "guia/%s/%s.png", guide_lang(), name);
-	char *path = obs_module_file(rel.array);
+	char *relpath = obs_module_file(rel.array);
 	dstr_free(&rel);
+	/* ruta absoluta: en Windows obs_module_file la da relativa */
+	char *path = relpath ? os_get_abs_path_ptr(relpath) : NULL;
+	bfree(relpath);
 	return path;
 }
 
