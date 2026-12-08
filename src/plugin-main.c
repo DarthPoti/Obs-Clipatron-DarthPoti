@@ -11,6 +11,7 @@
 #include "guide.h"
 #include "replay.h"
 #include "twitch.h"
+#include "qtbridge.h"
 
 OBS_DECLARE_MODULE()
 OBS_MODULE_USE_DEFAULT_LOCALE("clipatron", "es-ES")
@@ -50,6 +51,7 @@ void clipatron_add_info(obs_properties_t *props, const char *text)
 
 bool obs_module_load(void)
 {
+	clip_pin_module();
 	obs_register_source(&clipatron_filter_info);
 	blog(LOG_INFO, "[Clipatron] by DarthPoti, version %s cargado", CLIPATRON_VERSION);
 	return true;
@@ -68,5 +70,6 @@ void obs_module_unload(void)
 	clip_replay_shutdown();
 	clip_twitch_shutdown();
 	clipatron_guide_shutdown();
+	clip_menu_shutdown();
 	clipatron_updater_shutdown();
 }

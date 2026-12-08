@@ -47,9 +47,10 @@ typedef int (*ct_guide_qt_show_fn)(int abi, void *parent, const struct ct_guide_
 
 /* Submenu compartido «CodePoti» en Herramientas (norma de todos los plugins
  * by DarthPoti). El primer plugin que llega crea Herramientas › CodePoti
- * (QMenu con objectName "CodePotiMenu"); los demas lo encuentran por ese
- * nombre. Dentro, cada plugin tiene su submenu (objectName
- * "CodePoti_<Plugin>", p. ej. "CodePoti_Clipatron"). Llamar desde el hilo de
+ * (QMenu con objectName "CodePotiMenu", al principio de Herramientas y con
+ * un separador); los demas lo encuentran por ese nombre. Dentro, cada plugin
+ * tiene su submenu (objectName "CodePoti.<Plugin>", p. ej.
+ * "CodePoti.Clipatron"), en orden alfabetico. Llamar desde el hilo de
  * la interfaz. checked: -1 = accion normal; 0/1 = casilla. Devuelve un
  * identificador de la accion (para ct_codepoti_menu_check) o NULL. */
 typedef void (*ct_menu_cb)(void *data);
@@ -61,6 +62,10 @@ typedef void *(*ct_codepoti_menu_add_fn)(int abi, void *main_window, const char 
 					 ct_menu_cb cb, void *data);
 CT_GUIDE_API void ct_codepoti_menu_check(void *action, int checked);
 typedef void (*ct_codepoti_menu_check_fn)(void *action, int checked);
+/* Al cerrar OBS (OBS_FRONTEND_EVENT_EXIT): quita el submenu del plugin y
+ * CodePoti si se queda vacio. */
+CT_GUIDE_API void ct_codepoti_menu_remove(int abi, void *main_window, const char *plugin_title);
+typedef void (*ct_codepoti_menu_remove_fn)(int abi, void *main_window, const char *plugin_title);
 
 #ifdef __cplusplus
 }

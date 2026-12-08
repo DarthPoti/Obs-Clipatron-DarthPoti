@@ -244,7 +244,8 @@ extern "C" void *ct_codepoti_menu_add(int abi, void *main_window, const char *pl
 				      const char *plugin_title, const char *text, int checked,
 				      ct_menu_cb cb, void *data)
 {
-	if (abi != CT_GUIDE_ABI || !main_window || !plugin_id || !text || !cb)
+	(void)plugin_id;
+	if (abi != CT_GUIDE_ABI || !main_window || !plugin_title || !text || !cb)
 		return nullptr;
 	QWidget *mw = static_cast<QWidget *>(main_window);
 	QMenu *tools = find_tools_menu(mw);
@@ -252,11 +253,15 @@ extern "C" void *ct_codepoti_menu_add(int abi, void *main_window, const char *pl
 		return nullptr;
 	QMenu *root = tools->findChild<QMenu *>(QStringLiteral("CodePotiMenu"), Qt::FindDirectChildrenOnly);
 	if (!root) {
+		/* al principio de Herramientas, con un separador debajo */
 		root = new QMenu(QStringLiteral("CodePoti"), tools);
 		root->setObjectName(QStringLiteral("CodePotiMenu"));
-		tools->addMenu(root);
+		QAction *first = tools->actions().isEmpty() ? nullptr : tools->actions().first();
+		tools->insertMenu(first, root);
+		if (first)
+			tools->insertSeparator(first);
 	}
-	QString sub_name = QStringLiteral("CodePoti_") + u8(plugin_title);
+	QString sub_name = QStringLiteral("CodePoti.") + u8(plugin_title);
 	QMenu *sub = root->findChild<QMenu *>(sub_name, Qt::FindDirectChildrenOnly);
 	if (!sub) {
 		sub = new QMenu(u8(plugin_title), root);
@@ -284,4 +289,36 @@ extern "C" void ct_codepoti_menu_check(void *action, int checked)
 {
 	if (action)
 		static_cast<QAction *>(action)->setChecked(checked != 0);
+}
+
+/* Al cerrar OBS: quita el submenu de este plugin (y CodePoti si se queda
+ * vacio), para que ninguna opcion apunte a un plugin ya descargado. */
+extern "C" void ct_codepoti_menu_remove(int abi, void *main_window, const char *plugin_title)
+{
+	if (abi != CT_GUIDE_ABI || !main_window || !plugin_title)
+		return;
+	QMenu *tools = find_tools_menu(static_cast<QWidget *>(main_window));
+	if (!tools)
+		return;
+	QMenu *root = tools->findChild<QMenu *>(QStringLiteral("CodePotiMenu"), Qt::FindDirectChildrenOnly);
+	if (!root)
+		return;
+	QMenu *sub = root->findChild<QMenu *>(QStringLiteral("CodePoti.") + u8(plugin_title),
+					      Qt::FindDirectChildrenOnly);
+	if (sub) {
+		root->removeAction(sub->menuAction());
+		delete sub;
+	}
+	bool empty = true;
+	for (QAction *a : root->actions())
+		if (!a->isSeparator())
+			empty = false;
+	if (empty) {
+		QList<QAction *> acts = tools->actions();
+		int idx = acts.indexOf(root->menuAction());
+		tools->removeAction(root->menuAction());
+		if (idx >= 0 && idx + 1 < acts.size() && acts[idx + 1]->isSeparator())
+			tools->removeAction(acts[idx + 1]);
+		delete root;
+	}
 }

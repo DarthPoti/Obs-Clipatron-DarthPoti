@@ -116,6 +116,8 @@ static obs_data_t *pick_release(const char *json_array)
 
 static pthread_t upd_thread;
 static volatile bool upd_running = false;
+/* OBS se esta cerrando: los hilos no muestran nada mas */
+static volatile bool upd_closing = false;
 static bool upd_thread_valid = false;
 static pthread_mutex_t upd_mtx = PTHREAD_MUTEX_INITIALIZER;
 
@@ -391,7 +393,10 @@ static void *check_thread(void *param)
 	obs_data_t *cfg = load_cfg();
 
 	os_set_thread_name("clipatron-actualizador");
-	if (!fetch_latest(&rel)) {
+	bool got = fetch_latest(&rel);
+	if (upd_closing)
+		goto fin;
+	if (!got) {
 		blog(LOG_INFO, "[Clipatron] no se pudo consultar si hay version nueva");
 		if (manual)
 			msg_box(T_("Update.ErrorConsulta"), MB_ICONWARNING | MB_OK);
@@ -473,6 +478,8 @@ static void menu_toggle_auto(void *data)
 static void on_frontend_event(enum obs_frontend_event ev, void *data)
 {
 	UNUSED_PARAMETER(data);
+	if (ev == OBS_FRONTEND_EVENT_EXIT)
+		upd_closing = true;
 	if (ev == OBS_FRONTEND_EVENT_FINISHED_LOADING) {
 		obs_data_t *cfg = load_cfg();
 		if (obs_data_get_bool(cfg, "comprobar_al_iniciar"))
@@ -490,6 +497,7 @@ void clipatron_updater_init(void)
 
 void clipatron_updater_shutdown(void)
 {
+	upd_closing = true;
 	obs_frontend_remove_event_callback(on_frontend_event, NULL);
 	pthread_mutex_lock(&upd_mtx);
 	bool valid = upd_thread_valid;
@@ -520,6 +528,8 @@ void clipatron_updater_shutdown(void)
 
 static pthread_t upd_thread;
 static volatile bool upd_running = false;
+/* OBS se esta cerrando: los hilos no muestran nada mas */
+static volatile bool upd_closing = false;
 static bool upd_thread_valid = false;
 static pthread_mutex_t upd_mtx = PTHREAD_MUTEX_INITIALIZER;
 
@@ -748,7 +758,9 @@ static void *check_thread(void *param)
 		snprintf(page, sizeof(page), "%s", obs_data_get_string(d, "html_url"));
 	obs_data_release(d);
 
-	if (!version[0]) {
+	if (upd_closing) {
+		/* OBS se esta cerrando: nada de ventanas */
+	} else if (!version[0]) {
 		if (manual)
 			dialog(T_("Update.ErrorConsulta"), false);
 	} else if (clipatron_version_compare(version, CLIPATRON_VERSION) <= 0) {
@@ -813,6 +825,8 @@ static void menu_toggle_auto(void *data)
 static void on_frontend_event(enum obs_frontend_event ev, void *data)
 {
 	UNUSED_PARAMETER(data);
+	if (ev == OBS_FRONTEND_EVENT_EXIT)
+		upd_closing = true;
 	if (ev == OBS_FRONTEND_EVENT_FINISHED_LOADING) {
 		obs_data_t *cfg = load_cfg();
 		if (obs_data_get_bool(cfg, "comprobar_al_iniciar"))
@@ -830,6 +844,7 @@ void clipatron_updater_init(void)
 
 void clipatron_updater_shutdown(void)
 {
+	upd_closing = true;
 	obs_frontend_remove_event_callback(on_frontend_event, NULL);
 	pthread_mutex_lock(&upd_mtx);
 	bool valid = upd_thread_valid;
