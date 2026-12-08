@@ -101,12 +101,20 @@ struct clip_engine {
 	double save_at;
 	float pending_score;
 	char pending_reason[96];
+	/* clip anterior que se guarda ya porque llego otra palabra de
+	 * activacion mientras esperaba la reaccion */
+	bool ready;
+	float ready_score;
+	char ready_reason[96];
 };
 
 void clip_engine_init(struct clip_engine *e, const struct clip_engine_cfg *cfg);
 void clip_engine_set(struct clip_engine *e, enum clip_signal s, float score,
 		     double t);
-/* Disparo directo (palabra de activacion o atajo). false si en pausa. */
+/* Disparo directo (palabra de activacion o atajo). Si ya habia un clip
+ * esperando la reaccion, ese se guarda ya y empieza otro: cada palabra es
+ * un clip. false si se repite en menos de 3 s (la misma palabra oida dos
+ * veces). */
 bool clip_engine_force(struct clip_engine *e, const char *reason, double t);
 /* Puntuacion combinada actual: la senal mas fuerte + la mitad de la otra */
 float clip_engine_score(const struct clip_engine *e, double t);

@@ -22,7 +22,7 @@
 #endif
 
 static pthread_mutex_t mtx = PTHREAD_MUTEX_INITIALIZER;
-static bool waiting_save = false;
+static int waiting_save = 0; /* guardados pedidos por Clipatron sin terminar */
 static char pending_reason[96];
 static float pending_score = 0.0f;
 static volatile long autostart_count = 0;
@@ -98,7 +98,7 @@ static void save_task(void *param)
 		return;
 	}
 	pthread_mutex_lock(&mtx);
-	waiting_save = true;
+	waiting_save++;
 	snprintf(pending_reason, sizeof(pending_reason), "%s", r->reason);
 	pending_score = r->score;
 	pthread_mutex_unlock(&mtx);
@@ -163,8 +163,9 @@ static void on_saved(void)
 	char reason[96];
 	float score;
 	pthread_mutex_lock(&mtx);
-	bool mine = waiting_save;
-	waiting_save = false;
+	bool mine = waiting_save > 0;
+	if (mine)
+		waiting_save--;
 	snprintf(reason, sizeof(reason), "%s", pending_reason);
 	score = pending_score;
 	pthread_mutex_unlock(&mtx);

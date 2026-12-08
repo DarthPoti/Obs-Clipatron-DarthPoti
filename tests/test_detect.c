@@ -163,7 +163,12 @@ static void test_engine(void)
 	/* palabra de activacion: salta la pausa */
 	CHECK(clip_engine_force(&e, "palabra de activacion", 45.0), "palabra dispara");
 	CHECK(!clip_engine_force(&e, "palabra de activacion", 46.0), "no dos veces seguidas");
-	CHECK(clip_engine_tick(&e, 55.0, why, sizeof(why), &sc) && strcmp(why, "palabra de activacion") == 0, "motivo '%s'", why);
+	/* otra palabra mientras espera la reaccion: dos clips */
+	CHECK(clip_engine_force(&e, "palabra de activacion", 50.0), "segunda palabra dispara");
+	CHECK(clip_engine_tick(&e, 50.1, why, sizeof(why), &sc), "el primer clip se guarda ya");
+	CHECK(!clip_engine_tick(&e, 50.2, why, sizeof(why), &sc), "el segundo espera la reaccion");
+	CHECK(clip_engine_tick(&e, 60.1, why, sizeof(why), &sc) && strcmp(why, "palabra de activacion") == 0, "motivo '%s'", why);
+	CHECK(!clip_engine_tick(&e, 61.0, why, sizeof(why), &sc), "solo dos clips");
 	/* senales viejas caducan */
 	clip_engine_set(&e, CLIP_SIG_VOZ, 1.0f, 100.0);
 	CHECK(clip_engine_score(&e, 104.0) == 0.0f, "caduca a los 3 s");
