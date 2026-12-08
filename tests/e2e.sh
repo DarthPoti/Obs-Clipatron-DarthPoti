@@ -21,7 +21,10 @@ frases() { out=$1; shift; files=(); i=0; sox -n -r 22050 -c 1 "$W/sil.wav" trim 
 frases clip "qué jugada más buena" "clip" "venga seguimos"
 frases bingo "bueno chicos vamos allá" "bingo" "sigamos con la partida"
 frases nada "he hecho clic en el botón de la tienda" "hoy vamos a jugar un rato con vosotros"
-voz frase "vaya jugada más increíble, clip, menuda locura de partida"
+# a 140 la voz sintetica dice «clip» tan rapido que el modelo duda con
+# «clic» segun como caiga el audio (fallaba 1 de cada 4 veces): a 125 es
+# una frase normal y la prueba da siempre lo mismo
+voz frase "vaya jugada más increíble, clip, menuda locura de partida" 125
 voz normal "hola a todos y bienvenidos al directo de hoy, vamos a jugar un rato, a ver qué tal sale la partida" 190 10
 voz grito "aaaah no puede ser" 170 200
 sox "$W/normal.wav" "$W/grito.wav" "$W/conGrito.wav"

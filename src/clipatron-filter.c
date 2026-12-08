@@ -295,6 +295,10 @@ static void *rec_thread(void *data)
 		if (cp->rebuild_grammar)
 			rebuild_recognizer(cp);
 		for (;;) {
+			/* sin reconocedor (modelo cargando) el audio se queda en la cola
+			 * (guarda los ultimos 4 s) en vez de tirarse a medias */
+			if (!cp->rec)
+				break;
 			pthread_mutex_lock(&cp->q_mtx);
 			size_t got = cp->q_count < REC_CHUNK ? cp->q_count : REC_CHUNK;
 			for (size_t i = 0; i < got; i++)
@@ -304,8 +308,6 @@ static void *rec_thread(void *data)
 			pthread_mutex_unlock(&cp->q_mtx);
 			if (!got)
 				break;
-			if (!cp->rec)
-				continue;
 			if (vosk_recognizer_accept_waveform_s(cp->rec, chunk, (int)got) == 1)
 				check_text(cp, vosk_recognizer_result(cp->rec), true);
 			else
