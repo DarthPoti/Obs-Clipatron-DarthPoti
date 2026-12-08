@@ -10,6 +10,7 @@
 #include "updater.h"
 #include "guide.h"
 #include "replay.h"
+#include "twitch.h"
 
 OBS_DECLARE_MODULE()
 OBS_MODULE_USE_DEFAULT_LOCALE("clipatron", "es-ES")
@@ -57,6 +58,7 @@ bool obs_module_load(void)
 void obs_module_post_load(void)
 {
 	clip_replay_init();
+	clip_twitch_init();
 	clipatron_guide_init();
 	clipatron_updater_init();
 }
@@ -64,6 +66,7 @@ void obs_module_post_load(void)
 void obs_module_unload(void)
 {
 	clip_replay_shutdown();
+	clip_twitch_shutdown();
 	clipatron_guide_shutdown();
 	clipatron_updater_shutdown();
 }

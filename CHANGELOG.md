@@ -1,6 +1,12 @@
 # Historial de versiones
 
-## 0.1.0-beta.3 (sin publicar)
+## 0.1.0-beta.4 (sin publicar)
+- Nuevo: «Dónde guardar el clip»: en tu PC, en tu canal de Twitch o en los dos.
+- Conexión con tu cuenta de Twitch con un código (twitch.tv/activate), sin contraseñas. Se puede desconectar cuando quieras.
+- El clip de Twitch dura lo mismo que el del PC (máximo 60 s, el límite de Twitch) y puede llevar un título.
+- Opcional: marcador en el VOD con el motivo del clip.
+
+## 0.1.0-beta.3 - 2026-12-08
 - Arreglado: en Windows OBS se cerraba de golpe al guardar un clip (al apuntarlo en Clipatron-registro.csv).
 - La compilación de Windows ahora falla si se vuelve a usar la función que lo provocaba.
 

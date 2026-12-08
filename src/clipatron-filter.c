@@ -22,6 +22,7 @@
 #include "detect.h"
 #include "chat.h"
 #include "replay.h"
+#include "twitch.h"
 
 #define T_(s) obs_module_text(s)
 #define REC_RATE 16000
@@ -31,6 +32,8 @@
 #define DECOYS "clic,chip,lista,listo,si,no,que,vale,bien,mira,dale,venga,eso,esto,vamos,tio,bueno"
 
 extern void clipatron_add_info(obs_properties_t *props, const char *text);
+
+enum { DEST_PC = 0, DEST_TWITCH = 1, DEST_AMBOS = 2 };
 
 struct clipatron {
 	obs_source_t *source;
@@ -46,6 +49,10 @@ struct clipatron {
 	struct clip_engine engine;
 	struct clip_chatrate chatrate;
 	char vocab_status[512];
+	int destino; /* DEST_* */
+	int duracion;
+	bool tw_marker;
+	char tw_title[141];
 
 	/* audio (solo hilo de audio) */
 	struct clip_voldet vol;
@@ -437,12 +444,20 @@ static void *eng_thread(void *data)
 		snprintf(started_why, sizeof(started_why), "%s", cp->engine.pending_reason);
 		float started_score = cp->engine.pending_score;
 		double wait = cp->engine.cfg.reaction;
+		int dest = cp->destino, dur = cp->duracion;
+		bool marker = cp->tw_marker;
+		char title[141];
+		snprintf(title, sizeof(title), "%s", cp->tw_title);
 		pthread_mutex_unlock(&cp->mtx);
 		if (started && strcmp(started_why, "palabra de activacion") != 0)
 			blog(LOG_INFO, "[Clipatron] momento detectado: %s (puntuacion %.2f); se guarda en %.0f s",
 			     started_why, started_score, wait);
-		if (fire)
+		if (fire && dest != DEST_TWITCH)
 			clip_replay_request(why, score);
+		if (fire && dest != DEST_PC) {
+			blog(LOG_INFO, "[Clipatron] pidiendo clip en Twitch: %s", why);
+			clip_twitch_request(why, dur, title, marker);
+		}
 	}
 	return NULL;
 }
@@ -477,6 +492,10 @@ static void cp_update(void *data, obs_data_t *settings)
 	cp->sens = (enum clip_sens)obs_data_get_int(settings, "voz_sensibilidad");
 	cp->activity = (enum clip_chat_activity)obs_data_get_int(settings, "chat_actividad");
 	bool autostart = obs_data_get_bool(settings, "auto_buffer");
+	cp->destino = (int)obs_data_get_int(settings, "destino");
+	cp->duracion = (int)obs_data_get_int(settings, "duracion_s");
+	cp->tw_marker = obs_data_get_bool(settings, "twitch_marcador");
+	snprintf(cp->tw_title, sizeof(cp->tw_title), "%s", obs_data_get_string(settings, "twitch_titulo"));
 	cp->engine.cfg.threshold = threshold_for((int)obs_data_get_int(settings, "sensibilidad"));
 	cp->engine.cfg.cooldown = (double)obs_data_get_int(settings, "pausa_s");
 	cp->engine.cfg.reaction = (double)obs_data_get_int(settings, "reaccion_s");
@@ -511,6 +530,66 @@ static void cp_defaults(obs_data_t *s)
 	obs_data_set_default_int(s, "duracion_s", 60);
 	obs_data_set_default_int(s, "reaccion_s", 10);
 	obs_data_set_default_bool(s, "auto_buffer", true);
+	obs_data_set_default_int(s, "destino", DEST_PC);
+	obs_data_set_default_bool(s, "twitch_marcador", true);
+	obs_data_set_default_string(s, "twitch_titulo", "");
+}
+
+static bool twitch_login_clicked(obs_properties_t *props, obs_property_t *p, void *data)
+{
+	(void)props;
+	(void)p;
+	(void)data;
+	clip_twitch_login();
+	return true;
+}
+
+static bool twitch_logout_clicked(obs_properties_t *props, obs_property_t *p, void *data)
+{
+	(void)props;
+	(void)p;
+	(void)data;
+	clip_twitch_logout();
+	return true;
+}
+
+static bool twitch_refresh_clicked(obs_properties_t *props, obs_property_t *p, void *data)
+{
+	(void)props;
+	(void)p;
+	(void)data;
+	return true;
+}
+
+static bool destino_changed(obs_properties_t *props, obs_property_t *p, obs_data_t *settings)
+{
+	(void)p;
+	int dest = (int)obs_data_get_int(settings, "destino");
+	obs_property_t *g = obs_properties_get(props, "g_twitch");
+	if (g)
+		obs_property_set_visible(g, dest != DEST_PC);
+	return true;
+}
+
+static void add_twitch_group(obs_properties_t *props)
+{
+	obs_properties_t *g = obs_properties_create();
+	char status[512];
+	bool warn = clip_twitch_status(status, sizeof(status));
+	obs_property_t *st = obs_properties_add_text(g, "estado_twitch", status, OBS_TEXT_INFO);
+	if (warn)
+		obs_property_text_set_info_type(st, OBS_TEXT_INFO_WARNING);
+	if (clip_twitch_connected())
+		obs_properties_add_button(g, "twitch_salir", T_("Twitch.Desconectar"), twitch_logout_clicked);
+	else
+		obs_properties_add_button(g, "twitch_entrar", T_("Twitch.Conectar"), twitch_login_clicked);
+	obs_properties_add_button(g, "twitch_estado", T_("Twitch.Actualizar"), twitch_refresh_clicked);
+	obs_property_t *p = obs_properties_add_text(g, "twitch_titulo", T_("Twitch.Titulo"), OBS_TEXT_DEFAULT);
+	obs_property_set_long_description(p, T_("Twitch.Titulo.Ayuda"));
+	p = obs_properties_add_bool(g, "twitch_marcador", T_("Twitch.Marcador"));
+	obs_property_set_long_description(p, T_("Twitch.Marcador.Ayuda"));
+	obs_properties_add_text(g, "twitch_info", T_("Twitch.Info"), OBS_TEXT_INFO);
+	obs_properties_add_group(props, "g_twitch", T_("Grupo.Twitch"), OBS_GROUP_NORMAL, g);
 }
 
 static bool adjust_buffer_clicked(obs_properties_t *props, obs_property_t *p, void *data)
@@ -559,8 +638,13 @@ static obs_properties_t *cp_properties(void *data)
 
 	/* que hacer */
 	obs_properties_t *g = obs_properties_create();
+	obs_property_t *p = obs_properties_add_list(g, "destino", T_("Destino"), OBS_COMBO_TYPE_LIST, OBS_COMBO_FORMAT_INT);
+	obs_property_list_add_int(p, T_("Destino.PC"), DEST_PC);
+	obs_property_list_add_int(p, T_("Destino.Twitch"), DEST_TWITCH);
+	obs_property_list_add_int(p, T_("Destino.Ambos"), DEST_AMBOS);
+	obs_property_set_modified_callback(p, destino_changed);
 	obs_properties_add_text(g, "accion_info", T_("Accion.Info"), OBS_TEXT_INFO);
-	obs_property_t *p = obs_properties_add_int_slider(g, "duracion_s", T_("Duracion"), 15, 120, 5);
+	p = obs_properties_add_int_slider(g, "duracion_s", T_("Duracion"), 15, 120, 5);
 	obs_property_int_set_suffix(p, " s");
 	p = obs_properties_add_int_slider(g, "reaccion_s", T_("Reaccion"), 0, 30, 1);
 	obs_property_int_set_suffix(p, " s");
@@ -568,6 +652,9 @@ static obs_properties_t *cp_properties(void *data)
 	obs_properties_add_bool(g, "auto_buffer", T_("AutoBuffer"));
 	add_buffer_status(g, settings);
 	obs_properties_add_group(props, "g_accion", T_("Grupo.Accion"), OBS_GROUP_NORMAL, g);
+	add_twitch_group(props);
+	obs_property_set_visible(obs_properties_get(props, "g_twitch"),
+				 obs_data_get_int(settings, "destino") != DEST_PC);
 
 	/* palabra de activacion */
 	g = obs_properties_create();
