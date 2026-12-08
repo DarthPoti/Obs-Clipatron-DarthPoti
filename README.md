@@ -43,7 +43,7 @@ Atajos de teclado: «Clipatron: guardar clip ahora» y «Clipatron: activar/paus
 
 ## Instalación
 
-Descarga la última versión en [Releases](https://github.com/DarthPoti/Obs-Clipatron-DarthPoti/releases) y sigue la [guía de instalación](GUIA-INSTALACION.md). Al abrir OBS por primera vez aparece una guía paso a paso (también en Herramientas › Guía de Clipatron).
+Descarga la última versión en [Releases](https://github.com/DarthPoti/Obs-Clipatron-DarthPoti/releases) y sigue la [guía de instalación](GUIA-INSTALACION.md). Al abrir OBS por primera vez aparece una guía paso a paso (también en Herramientas › CodePoti › Clipatron › Guía de uso).
 
 ## Próximamente
 

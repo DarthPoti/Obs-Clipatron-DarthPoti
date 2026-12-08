@@ -7,7 +7,7 @@ Primera versión estable de Clipatron by DarthPoti.
 - Conexión con tu cuenta de Twitch con un código (twitch.tv/activate), sin contraseñas. Se puede desconectar cuando quieras.
 - El clip de Twitch dura lo mismo que el del PC (máximo 60 s, el límite de Twitch) y puede llevar un título.
 - Opcional: marcador en el VOD con el motivo del clip.
-- Guía nueva en una ventana dentro de OBS con imágenes y botones Atrás y Siguiente, igual que en el resto de plugins by DarthPoti (Herramientas › Guía de Clipatron).
+- Guía nueva en una ventana dentro de OBS con imágenes y botones Atrás y Siguiente, igual que en el resto de plugins by DarthPoti (Herramientas › CodePoti › Clipatron › Guía de uso).
 - Logo e imagen de cabecera de Clipatron.
 
 ## 0.1.0-beta.3 - 2026-12-08

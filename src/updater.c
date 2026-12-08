@@ -101,6 +101,7 @@ static obs_data_t *pick_release(const char *json_array)
 #ifdef _WIN32
 #include <obs-module.h>
 #include <obs-frontend-api.h>
+#include "qtbridge.h"
 #include <util/bmem.h>
 #include <util/dstr.h>
 #include <util/platform.h>
@@ -482,8 +483,8 @@ static void on_frontend_event(enum obs_frontend_event ev, void *data)
 
 void clipatron_updater_init(void)
 {
-	obs_frontend_add_tools_menu_item(T_("Menu.Buscar"), menu_check, NULL);
-	obs_frontend_add_tools_menu_item(T_("Menu.Auto"), menu_toggle_auto, NULL);
+	clip_menu_add(T_("Menu.Sub.Buscar"), T_("Menu.Buscar"), -1, menu_check, NULL);
+	clip_menu_add(T_("Menu.Sub.Auto"), T_("Menu.Auto"), -1, menu_toggle_auto, NULL);
 	obs_frontend_add_event_callback(on_frontend_event, NULL);
 }
 
@@ -505,6 +506,7 @@ void clipatron_updater_shutdown(void)
  * seguridad: depende de como se instalo OBS). */
 #include <obs-module.h>
 #include <obs-frontend-api.h>
+#include "qtbridge.h"
 #include <util/bmem.h>
 #include <util/dstr.h>
 #include <util/platform.h>
@@ -821,8 +823,8 @@ static void on_frontend_event(enum obs_frontend_event ev, void *data)
 
 void clipatron_updater_init(void)
 {
-	obs_frontend_add_tools_menu_item(T_("Menu.Buscar"), menu_check, NULL);
-	obs_frontend_add_tools_menu_item(T_("Menu.Auto"), menu_toggle_auto, NULL);
+	clip_menu_add(T_("Menu.Sub.Buscar"), T_("Menu.Buscar"), -1, menu_check, NULL);
+	clip_menu_add(T_("Menu.Sub.Auto"), T_("Menu.Auto"), -1, menu_toggle_auto, NULL);
 	obs_frontend_add_event_callback(on_frontend_event, NULL);
 }
 

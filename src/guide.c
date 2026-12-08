@@ -18,6 +18,7 @@
 #include <stdlib.h>
 #include "guide.h"
 #include "guide-qt.h"
+#include "qtbridge.h"
 #include "version.h"
 
 #define GUIDE_STEPS 7
@@ -175,55 +176,10 @@ static void *guide_thread(void *param)
 
 /* ---------- ventana propia dentro de OBS (Qt) ---------- */
 
-#ifdef _WIN32
-/* En Windows la ventana va en clipatron-guia.dll (compilada con MSVC como
- * el Qt de OBS); el plugin se compila con MinGW y solo la llama en C. */
 static ct_guide_qt_show_fn load_qt_guide(void)
 {
-	static ct_guide_qt_show_fn fn = NULL;
-	static bool tried = false;
-	if (tried)
-		return fn;
-	tried = true;
-	char *rel = obs_module_file("clipatron-guia.dll");
-	/* obs_module_file da una ruta relativa con '/': LoadLibraryEx con
-	 * LOAD_WITH_ALTERED_SEARCH_PATH necesita una ruta absoluta con '\\'
-	 * (si no, no encuentra la dll y se usaban las ventanas del sistema). */
-	char *path = rel ? os_get_abs_path_ptr(rel) : NULL;
-	if (path) {
-		for (char *c = path; *c; c++)
-			if (*c == '/')
-				*c = '\\';
-		wchar_t *w = wide(path);
-		HMODULE h = LoadLibraryExW(w, NULL, LOAD_WITH_ALTERED_SEARCH_PATH);
-		DWORD err = h ? 0 : GetLastError();
-		if (!h)
-			h = LoadLibraryW(w);
-		bfree(w);
-		if (h)
-			fn = (ct_guide_qt_show_fn)(void *)GetProcAddress(h, "ct_guide_qt_show");
-		if (!fn)
-			blog(LOG_WARNING,
-			     "[Clipatron] no se pudo cargar la ventana de la guia (%s, error %lu/%lu)",
-			     path, (unsigned long)err, (unsigned long)GetLastError());
-		else
-			blog(LOG_INFO, "[Clipatron] ventana de la guia cargada");
-	}
-	bfree(path);
-	bfree(rel);
-	return fn;
+	return clip_qt_guide_fn();
 }
-#elif defined(CT_NO_QT)
-static ct_guide_qt_show_fn load_qt_guide(void)
-{
-	return NULL;
-}
-#else
-static ct_guide_qt_show_fn load_qt_guide(void)
-{
-	return ct_guide_qt_show;
-}
-#endif
 
 static const char *guide_lang(void)
 {
@@ -355,7 +311,7 @@ static void on_event(enum obs_frontend_event ev, void *data)
 
 void clipatron_guide_init(void)
 {
-	obs_frontend_add_tools_menu_item(obs_module_text("Menu.Guia"), menu_guide, NULL);
+	clip_menu_add(obs_module_text("Menu.Sub.Guia"), obs_module_text("Menu.Guia"), -1, menu_guide, NULL);
 	obs_frontend_add_event_callback(on_event, NULL);
 }
 

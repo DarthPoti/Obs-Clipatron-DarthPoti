@@ -45,6 +45,23 @@ CT_GUIDE_API int ct_guide_qt_show(int abi, void *parent, const struct ct_guide_l
 typedef int (*ct_guide_qt_show_fn)(int abi, void *parent, const struct ct_guide_labels *labels,
 				   const struct ct_guide_page *pages, int count, int start);
 
+/* Submenu compartido «CodePoti» en Herramientas (norma de todos los plugins
+ * by DarthPoti). El primer plugin que llega crea Herramientas › CodePoti
+ * (QMenu con objectName "CodePotiMenu"); los demas lo encuentran por ese
+ * nombre. Dentro, cada plugin tiene su submenu (objectName
+ * "CodePoti_<Plugin>", p. ej. "CodePoti_Clipatron"). Llamar desde el hilo de
+ * la interfaz. checked: -1 = accion normal; 0/1 = casilla. Devuelve un
+ * identificador de la accion (para ct_codepoti_menu_check) o NULL. */
+typedef void (*ct_menu_cb)(void *data);
+CT_GUIDE_API void *ct_codepoti_menu_add(int abi, void *main_window, const char *plugin_id,
+					const char *plugin_title, const char *text, int checked,
+					ct_menu_cb cb, void *data);
+typedef void *(*ct_codepoti_menu_add_fn)(int abi, void *main_window, const char *plugin_id,
+					 const char *plugin_title, const char *text, int checked,
+					 ct_menu_cb cb, void *data);
+CT_GUIDE_API void ct_codepoti_menu_check(void *action, int checked);
+typedef void (*ct_codepoti_menu_check_fn)(void *action, int checked);
+
 #ifdef __cplusplus
 }
 #endif

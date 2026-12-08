@@ -50,7 +50,7 @@ Los clips se guardan en la misma carpeta que tus grabaciones.
 3. En unos segundos el filtro pone «Conectado a Twitch como …». Clipatron nunca ve tu contraseña; puedes desconectar la cuenta con el botón del filtro o en twitch.tv › Ajustes › Conexiones.
 4. Twitch solo crea clips mientras estás en directo (máximo 60 s). El enlace aparece en el filtro y en tu panel de creador › Clips. Si marcas «Poner también un marcador en el VOD», lo encontrarás en el vídeo del directo.
 
-La guía con imágenes se puede volver a abrir en Herramientas › Guía de Clipatron.
+La guía con imágenes se puede volver a abrir en Herramientas › CodePoti › Clipatron › Guía de uso.
 
 ## 5. Otros idiomas
 

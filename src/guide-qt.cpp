@@ -12,6 +12,10 @@
 #include <QHBoxLayout>
 #include <QKeyEvent>
 #include <QLabel>
+#include <QMainWindow>
+#include <QMenu>
+#include <QMenuBar>
+#include <QAction>
 #include <QPixmap>
 #include <QPointer>
 #include <QPushButton>
@@ -222,4 +226,62 @@ extern "C" int ct_guide_qt_show(int abi, void *parent, const struct ct_guide_lab
 	g_dialog->raise();
 	g_dialog->activateWindow();
 	return 1;
+}
+
+namespace {
+
+QMenu *find_tools_menu(QWidget *mw)
+{
+	/* OBS llama "menuTools" al menu Herramientas */
+	if (QMenu *m = mw->findChild<QMenu *>(QStringLiteral("menuTools")))
+		return m;
+	return nullptr;
+}
+
+} // namespace
+
+extern "C" void *ct_codepoti_menu_add(int abi, void *main_window, const char *plugin_id,
+				      const char *plugin_title, const char *text, int checked,
+				      ct_menu_cb cb, void *data)
+{
+	if (abi != CT_GUIDE_ABI || !main_window || !plugin_id || !text || !cb)
+		return nullptr;
+	QWidget *mw = static_cast<QWidget *>(main_window);
+	QMenu *tools = find_tools_menu(mw);
+	if (!tools)
+		return nullptr;
+	QMenu *root = tools->findChild<QMenu *>(QStringLiteral("CodePotiMenu"), Qt::FindDirectChildrenOnly);
+	if (!root) {
+		root = new QMenu(QStringLiteral("CodePoti"), tools);
+		root->setObjectName(QStringLiteral("CodePotiMenu"));
+		tools->addMenu(root);
+	}
+	QString sub_name = QStringLiteral("CodePoti_") + u8(plugin_title);
+	QMenu *sub = root->findChild<QMenu *>(sub_name, Qt::FindDirectChildrenOnly);
+	if (!sub) {
+		sub = new QMenu(u8(plugin_title), root);
+		sub->setObjectName(sub_name);
+		/* en orden alfabetico, para que salgan igual los cargue quien los cargue */
+		QAction *before = nullptr;
+		for (QAction *a : root->actions()) {
+			if (a->menu() && a->text().compare(sub->title(), Qt::CaseInsensitive) > 0) {
+				before = a;
+				break;
+			}
+		}
+		root->insertMenu(before, sub);
+	}
+	QAction *act = sub->addAction(u8(text));
+	if (checked >= 0) {
+		act->setCheckable(true);
+		act->setChecked(checked != 0);
+	}
+	QObject::connect(act, &QAction::triggered, act, [cb, data]() { cb(data); });
+	return act;
+}
+
+extern "C" void ct_codepoti_menu_check(void *action, int checked)
+{
+	if (action)
+		static_cast<QAction *>(action)->setChecked(checked != 0);
 }
