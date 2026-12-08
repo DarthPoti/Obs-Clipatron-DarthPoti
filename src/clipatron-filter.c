@@ -301,7 +301,17 @@ static void check_text(struct clipatron *cp, const char *json, bool final)
 		snprintf(both, sizeof(both), "%s %s", cp->prev_text, text);
 	else
 		snprintf(both, sizeof(both), "%s", text);
-	if (final) {
+	pthread_mutex_lock(&cp->mtx);
+	bool alone = clip_trigger_match(cp->phrases, text);
+	bool hit = !cp->paused && cp->trigger_on &&
+		   (alone || clip_trigger_match(cp->phrases, both));
+	bool fired = hit && clip_engine_force(&cp->engine, "palabra de activacion", now_s());
+	pthread_mutex_unlock(&cp->mtx);
+	/* si lo oido ya era una activacion completa no se arrastra al siguiente
+	 * texto: si no, «clip» + lo que dijeras despues contaba como otro clip */
+	if (alone) {
+		cp->prev_text[0] = 0;
+	} else if (final) {
 		const char *tail = text;
 		size_t tl = strlen(tail);
 		if (tl >= sizeof(cp->prev_text)) /* basta con el final de la frase */
@@ -309,15 +319,14 @@ static void check_text(struct clipatron *cp, const char *json, bool final)
 		snprintf(cp->prev_text, sizeof(cp->prev_text), "%.127s", tail);
 		cp->prev_time = t_now;
 	}
-	pthread_mutex_lock(&cp->mtx);
-	bool hit = !cp->paused && cp->trigger_on &&
-		   clip_trigger_match(cp->phrases, both);
-	bool fired = hit && clip_engine_force(&cp->engine, "palabra de activacion", now_s());
-	pthread_mutex_unlock(&cp->mtx);
-	if (fired) {
+	if (fired)
 		blog(LOG_INFO, "[Clipatron] momento detectado: palabra de activacion (\"%s\")", both);
+	if (hit) {
+		/* que no vuelva a saltar con lo mismo. Tambien si no ha contado
+		 * (repetida en menos de 3 s): si no, la palabra seguia en el texto
+		 * de la frase y saltaba otra vez en cuanto pasaban los 3 s */
 		cp->prev_text[0] = 0;
-		vosk_recognizer_reset(cp->rec); /* que no vuelva a saltar con lo mismo */
+		vosk_recognizer_reset(cp->rec);
 	}
 }
 
