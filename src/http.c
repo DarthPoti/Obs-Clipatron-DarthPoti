@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later */
 #include "http.h"
 #include <util/bmem.h>
+#include <util/base.h>
 #include <util/dstr.h>
 #include <string.h>
 #include <stdbool.h>
@@ -46,7 +47,7 @@ char *clip_http(const char *method, const char *url, const char *headers,
 		const char *body, long *status)
 {
 	URL_COMPONENTS uc;
-	wchar_t host[256], path[4096];
+	wchar_t host[256], path[4096], extra[4096];
 	wchar_t *wurl = wide(url), *wmethod = wide(method), *whead = NULL;
 	HINTERNET ses = NULL, con = NULL, req = NULL;
 	char *buf = NULL;
@@ -61,9 +62,14 @@ char *clip_http(const char *method, const char *url, const char *headers,
 	uc.dwHostNameLength = 256;
 	uc.lpszUrlPath = path;
 	uc.dwUrlPathLength = 4096;
-	uc.dwExtraInfoLength = 0;
-	if (!WinHttpCrackUrl(wurl, 0, 0, &uc) || uc.nScheme != INTERNET_SCHEME_HTTPS)
+	uc.lpszExtraInfo = extra;
+	uc.dwExtraInfoLength = 4096;
+	if (!WinHttpCrackUrl(wurl, 0, 0, &uc) || uc.nScheme != INTERNET_SCHEME_HTTPS) {
+		blog(LOG_WARNING, "[Clipatron] URL no valida: %s", url);
 		goto fin;
+	}
+	/* la ruta que se pide lleva tambien el ?parametros */
+	wcsncat(path, extra, 4095 - wcslen(path));
 	ses = WinHttpOpen(L"Clipatron", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
 			  WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
 	if (!ses)
@@ -108,7 +114,8 @@ char *clip_http(const char *method, const char *url, const char *headers,
 	buf[len] = 0;
 	ok = true;
 	*status = (long)code;
-fin:
+fin:;
+	DWORD err = ok ? 0 : GetLastError();
 	if (req)
 		WinHttpCloseHandle(req);
 	if (con)
@@ -119,6 +126,8 @@ fin:
 	bfree(wmethod);
 	bfree(whead);
 	if (!ok) {
+		blog(LOG_WARNING, "[Clipatron] fallo la conexion con %s (error %lu)", url,
+		     (unsigned long)err);
 		bfree(buf);
 		return NULL;
 	}
@@ -180,6 +189,7 @@ char *clip_http(const char *method, const char *url, const char *headers,
 	curl_easy_cleanup(c);
 	curl_slist_free_all(hl);
 	if (r != CURLE_OK) {
+		blog(LOG_WARNING, "[Clipatron] fallo la conexion con %s: %s", url, curl_easy_strerror(r));
 		bfree(m.data);
 		return NULL;
 	}

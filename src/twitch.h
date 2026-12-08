@@ -5,7 +5,11 @@
 #include <stdbool.h>
 #include <stddef.h>
 
+#include <obs.h>
+
 void clip_twitch_init(void);
+/* Los filtros se apuntan para que sus ajustes se repinten solos. */
+void clip_twitch_watch(obs_source_t *src, bool on);
 void clip_twitch_shutdown(void);
 
 /* Empieza a conectar la cuenta: pide un codigo a Twitch y abre el navegador

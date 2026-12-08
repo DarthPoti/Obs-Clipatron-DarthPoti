@@ -535,29 +535,49 @@ static void cp_defaults(obs_data_t *s)
 	obs_data_set_default_string(s, "twitch_titulo", "");
 }
 
+/* Los botones de OBS solo repintan los ajustes que ya hay: hay que
+ * cambiar aqui el texto de estado y que botones se ven. */
+static void twitch_refresh_props(obs_properties_t *props)
+{
+	char status[512];
+	bool warn = clip_twitch_status(status, sizeof(status));
+	obs_property_t *st = obs_properties_get(props, "estado_twitch");
+	if (st) {
+		obs_property_set_description(st, status);
+		obs_property_text_set_info_type(st, warn ? OBS_TEXT_INFO_WARNING : OBS_TEXT_INFO_NORMAL);
+	}
+	bool on = clip_twitch_connected();
+	obs_property_t *in = obs_properties_get(props, "twitch_entrar");
+	obs_property_t *out = obs_properties_get(props, "twitch_salir");
+	if (in)
+		obs_property_set_visible(in, !on);
+	if (out)
+		obs_property_set_visible(out, on);
+}
+
 static bool twitch_login_clicked(obs_properties_t *props, obs_property_t *p, void *data)
 {
-	(void)props;
 	(void)p;
 	(void)data;
 	clip_twitch_login();
+	twitch_refresh_props(props);
 	return true;
 }
 
 static bool twitch_logout_clicked(obs_properties_t *props, obs_property_t *p, void *data)
 {
-	(void)props;
 	(void)p;
 	(void)data;
 	clip_twitch_logout();
+	twitch_refresh_props(props);
 	return true;
 }
 
 static bool twitch_refresh_clicked(obs_properties_t *props, obs_property_t *p, void *data)
 {
-	(void)props;
 	(void)p;
 	(void)data;
+	twitch_refresh_props(props);
 	return true;
 }
 
@@ -579,10 +599,11 @@ static void add_twitch_group(obs_properties_t *props)
 	obs_property_t *st = obs_properties_add_text(g, "estado_twitch", status, OBS_TEXT_INFO);
 	if (warn)
 		obs_property_text_set_info_type(st, OBS_TEXT_INFO_WARNING);
-	if (clip_twitch_connected())
-		obs_properties_add_button(g, "twitch_salir", T_("Twitch.Desconectar"), twitch_logout_clicked);
-	else
-		obs_properties_add_button(g, "twitch_entrar", T_("Twitch.Conectar"), twitch_login_clicked);
+	bool on = clip_twitch_connected();
+	obs_property_t *b = obs_properties_add_button(g, "twitch_entrar", T_("Twitch.Conectar"), twitch_login_clicked);
+	obs_property_set_visible(b, !on);
+	b = obs_properties_add_button(g, "twitch_salir", T_("Twitch.Desconectar"), twitch_logout_clicked);
+	obs_property_set_visible(b, on);
 	obs_properties_add_button(g, "twitch_estado", T_("Twitch.Actualizar"), twitch_refresh_clicked);
 	obs_property_t *p = obs_properties_add_text(g, "twitch_titulo", T_("Twitch.Titulo"), OBS_TEXT_DEFAULT);
 	obs_property_set_long_description(p, T_("Twitch.Titulo.Ayuda"));
@@ -781,6 +802,7 @@ static void *cp_create(obs_data_t *settings, obs_source_t *source)
 	cp_update(cp, settings);
 	cp->rec_thread_ok = pthread_create(&cp->rec_thread, NULL, rec_thread, cp) == 0;
 	cp->eng_thread_ok = pthread_create(&cp->eng_thread, NULL, eng_thread, cp) == 0;
+	clip_twitch_watch(source, true);
 	cp->hk_clip = obs_hotkey_register_source(source, "clipatron.clip", T_("Atajo.Clip"), hk_clip, cp);
 	cp->hk_pause = obs_hotkey_pair_register_source(source, "clipatron.activar", T_("Atajo.Activar"),
 						       "clipatron.pausar", T_("Atajo.Pausar"), hk_on, hk_off, cp, cp);
@@ -790,6 +812,7 @@ static void *cp_create(obs_data_t *settings, obs_source_t *source)
 static void cp_destroy(void *data)
 {
 	struct clipatron *cp = data;
+	clip_twitch_watch(cp->source, false);
 	obs_hotkey_unregister(cp->hk_clip);
 	obs_hotkey_pair_unregister(cp->hk_pause);
 	cp->stop = true;

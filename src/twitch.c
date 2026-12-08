@@ -59,7 +59,34 @@ static double login_deadline = 0, login_interval = 5, login_next = 0;
 static char last_msg[256] = "";
 static bool last_msg_warn = false;
 static struct job jobs[MAX_JOBS];
+static obs_source_t *watchers[16];
+static int nwatchers = 0;
 static int njobs = 0;
+
+/* Pide a OBS que vuelva a pintar los ajustes de los filtros abiertos. */
+static void notify(void)
+{
+	pthread_mutex_lock(&mtx);
+	for (int i = 0; i < nwatchers; i++)
+		obs_source_update_properties(watchers[i]);
+	pthread_mutex_unlock(&mtx);
+}
+
+void clip_twitch_watch(obs_source_t *src, bool on)
+{
+	pthread_mutex_lock(&mtx);
+	if (on && nwatchers < 16) {
+		watchers[nwatchers++] = src;
+	} else if (!on) {
+		for (int i = 0; i < nwatchers; i++) {
+			if (watchers[i] == src) {
+				watchers[i] = watchers[--nwatchers];
+				break;
+			}
+		}
+	}
+	pthread_mutex_unlock(&mtx);
+}
 
 static double now_s(void)
 {
@@ -78,6 +105,7 @@ static void set_msg(bool warn, const char *fmt, const char *arg)
 	snprintf(last_msg, sizeof(last_msg), fmt, arg ? arg : "");
 	last_msg_warn = warn;
 	pthread_mutex_unlock(&mtx);
+	notify();
 }
 
 /* ---------- guardar el permiso ---------- */
@@ -152,14 +180,31 @@ static obs_data_t *parse(const char *json)
 	return json && *json ? obs_data_create_from_json(json) : NULL;
 }
 
+#ifdef _WIN32
+static void *browser_thread(void *param)
+{
+	wchar_t *w = param;
+	CoInitializeEx(NULL, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
+	HINSTANCE h = ShellExecuteW(NULL, L"open", w, NULL, NULL, SW_SHOWNORMAL);
+	if ((INT_PTR)h <= 32)
+		blog(LOG_WARNING, "[Clipatron] no se pudo abrir el navegador (error %d)", (int)(INT_PTR)h);
+	CoUninitialize();
+	bfree(w);
+	return NULL;
+}
+#endif
+
 static void open_browser(const char *url)
 {
 #ifdef _WIN32
 	int n = MultiByteToWideChar(CP_UTF8, 0, url, -1, NULL, 0);
 	wchar_t *w = bzalloc(sizeof(wchar_t) * (n > 0 ? n : 1));
 	MultiByteToWideChar(CP_UTF8, 0, url, -1, w, n);
-	ShellExecuteW(NULL, L"open", w, NULL, NULL, SW_SHOWNORMAL);
-	bfree(w);
+	pthread_t th;
+	if (pthread_create(&th, NULL, browser_thread, w) == 0)
+		pthread_detach(th);
+	else
+		bfree(w);
 #else
 #ifdef __APPLE__
 	char *argv[] = {"open", (char *)url, NULL};
@@ -277,6 +322,7 @@ static void api_message(const char *json, char *out, size_t size)
 
 static void login_begin(void)
 {
+	blog(LOG_INFO, "[Clipatron] Twitch: pidiendo codigo de conexion");
 	struct dstr body = {0};
 	char *sc = clip_url_encode(SCOPES);
 	dstr_printf(&body, "client_id=%s&scopes=%s", client_id(), sc);
@@ -306,6 +352,9 @@ static void login_begin(void)
 	login_next = now_s() + login_interval;
 	lstate = LOGIN_WAITING;
 	last_msg[0] = 0;
+	pthread_mutex_unlock(&mtx);
+	notify();
+	pthread_mutex_lock(&mtx);
 	char url[256];
 	snprintf(url, sizeof(url), "%s", verify_url);
 	pthread_mutex_unlock(&mtx);
@@ -351,6 +400,7 @@ static void login_poll(void)
 		lstate = ok ? LOGIN_OK : LOGIN_NONE;
 		user_code[0] = device_code[0] = 0;
 		pthread_mutex_unlock(&mtx);
+		notify();
 		if (ok) {
 			save_tokens();
 			set_msg(false, "", NULL);
@@ -474,10 +524,7 @@ static void *worker_main(void *param)
 {
 	(void)param;
 	os_set_thread_name("clipatron-twitch");
-#ifdef _WIN32
-	/* ShellExecute (abrir el navegador) lo pide en hilos propios */
-	CoInitializeEx(NULL, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
-#endif
+	blog(LOG_INFO, "[Clipatron] Twitch: listo (%s)", *client_id() ? "app configurada" : "sin app");
 	load_tokens();
 	bool validated = false;
 	while (!stopping) {
@@ -526,9 +573,6 @@ static void *worker_main(void *param)
 		if (more)
 			os_event_signal(wake);
 	}
-#ifdef _WIN32
-	CoUninitialize();
-#endif
 	return NULL;
 }
 
@@ -565,6 +609,7 @@ void clip_twitch_login(void)
 		set_msg(true, "%s", T_("Twitch.SinClientId"));
 		return;
 	}
+	blog(LOG_INFO, "[Clipatron] Twitch: boton Conectar pulsado%s", worker_ok ? "" : " (hilo NO iniciado)");
 	pthread_mutex_lock(&mtx);
 	want_login = true;
 	pthread_mutex_unlock(&mtx);
@@ -575,6 +620,7 @@ void clip_twitch_login(void)
 void clip_twitch_logout(void)
 {
 	clear_tokens();
+	notify();
 	set_msg(false, "", NULL);
 	blog(LOG_INFO, "[Clipatron] cuenta de Twitch desconectada");
 }
