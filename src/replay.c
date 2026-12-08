@@ -17,6 +17,9 @@
 #include <stdio.h>
 #include <time.h>
 #include "replay.h"
+#ifdef _WIN32
+#include <windows.h>
+#endif
 
 static pthread_mutex_t mtx = PTHREAD_MUTEX_INITIALIZER;
 static bool waiting_save = false;
@@ -134,7 +137,16 @@ static void write_log(const char *dir, const char *file, const char *reason,
 	struct dstr path = {0};
 	dstr_printf(&path, "%s/Clipatron-registro.csv", dir);
 	bool fresh = !os_file_exists(path.array);
-	FILE *f = os_fopen(path.array, "ab");
+	/* Ojo: no usar os_fopen. Su FILE es del C de OBS y cerrarlo con el
+	 * nuestro (MinGW/msvcrt) rompia OBS en Windows al guardar el clip. */
+	FILE *f = NULL;
+#ifdef _WIN32
+	wchar_t wpath[1024];
+	if (MultiByteToWideChar(CP_UTF8, 0, path.array, -1, wpath, 1024))
+		f = _wfopen(wpath, L"ab");
+#else
+	f = fopen(path.array, "ab");
+#endif
 	if (f) {
 		if (fresh)
 			fprintf(f, "\xEF\xBB\xBF" "fecha;hora;archivo;motivo;puntuacion\r\n");

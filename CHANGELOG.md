@@ -1,6 +1,10 @@
 # Historial de versiones
 
-## 0.1.0-beta.2 (sin publicar)
+## 0.1.0-beta.3 (sin publicar)
+- Arreglado: en Windows OBS se cerraba de golpe al guardar un clip (al apuntarlo en Clipatron-registro.csv).
+- La compilación de Windows ahora falla si se vuelve a usar la función que lo provocaba.
+
+## 0.1.0-beta.2 - 2026-12-07
 - Arreglado: en Windows OBS no cargaba el plugin («clipatron: Error» en el Gestor de plugins). Faltaba enlazar la biblioteca de red de Windows que usa el chat de Twitch.
 - La compilación de Windows ahora falla si vuelve a pasar algo así, en vez de generar un plugin que no carga.
 
