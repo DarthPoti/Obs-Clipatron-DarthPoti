@@ -61,6 +61,12 @@ cp "$OUT/clipatron.dll" "$PKG/obs-plugins/64bit/"
 cp "$VOSK_DIR"/libvosk.dll "$VOSK_DIR"/libgcc_s_seh-1.dll "$VOSK_DIR"/libstdc++-6.dll \
    "$VOSK_DIR"/libwinpthread-1.dll "$PKG/obs-plugins/64bit/"
 cp -r "$ROOT/data/." "$PKG/data/obs-plugins/clipatron/"
+# ventana de la guia (compilada aparte con MSVC: build-guia-windows.cmd)
+if [ -n "${GUIA_DLL:-}" ] && [ -f "$GUIA_DLL" ]; then
+  cp "$GUIA_DLL" "$PKG/data/obs-plugins/clipatron/clipatron-guia.dll"
+else
+  echo "AVISO: sin clipatron-guia.dll; la guia usara las ventanas del sistema"
+fi
 if [ -n "${MODEL_DIR:-}" ] && [ -d "$MODEL_DIR" ]; then
   cp -r "$MODEL_DIR" "$PKG/data/obs-plugins/clipatron/modelo-es"
   "$ROOT/scripts/ajustar-modelo.sh" "$PKG/data/obs-plugins/clipatron/modelo-es"

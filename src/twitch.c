@@ -63,13 +63,24 @@ static obs_source_t *watchers[16];
 static int nwatchers = 0;
 static int njobs = 0;
 
-/* Pide a OBS que vuelva a pintar los ajustes de los filtros abiertos. */
+/* Pide a OBS que vuelva a pintar los ajustes de los filtros abiertos.
+ * Solo desde el hilo de Twitch y nunca con mtx cogido: OBS vuelve a pedir
+ * los ajustes (y el estado, que coge mtx) en el mismo momento. */
 static void notify(void)
 {
+	obs_source_t *list[16];
 	pthread_mutex_lock(&mtx);
-	for (int i = 0; i < nwatchers; i++)
-		obs_source_update_properties(watchers[i]);
+	int n = 0;
+	for (int i = 0; i < nwatchers; i++) {
+		obs_source_t *src = obs_source_get_ref(watchers[i]);
+		if (src)
+			list[n++] = src;
+	}
 	pthread_mutex_unlock(&mtx);
+	for (int i = 0; i < n; i++) {
+		obs_source_update_properties(list[i]);
+		obs_source_release(list[i]);
+	}
 }
 
 void clip_twitch_watch(obs_source_t *src, bool on)
@@ -99,12 +110,18 @@ static const char *client_id(void)
 	return env && *env ? env : CLIPATRON_TWITCH_CLIENT_ID;
 }
 
-static void set_msg(bool warn, const char *fmt, const char *arg)
+static void set_msg_quiet(bool warn, const char *fmt, const char *arg)
 {
 	pthread_mutex_lock(&mtx);
 	snprintf(last_msg, sizeof(last_msg), fmt, arg ? arg : "");
 	last_msg_warn = warn;
 	pthread_mutex_unlock(&mtx);
+}
+
+/* desde el hilo de Twitch: ademas repinta los ajustes */
+static void set_msg(bool warn, const char *fmt, const char *arg)
+{
+	set_msg_quiet(warn, fmt, arg);
 	notify();
 }
 
@@ -606,7 +623,7 @@ void clip_twitch_shutdown(void)
 void clip_twitch_login(void)
 {
 	if (!*client_id()) {
-		set_msg(true, "%s", T_("Twitch.SinClientId"));
+		set_msg_quiet(true, "%s", T_("Twitch.SinClientId"));
 		return;
 	}
 	blog(LOG_INFO, "[Clipatron] Twitch: boton Conectar pulsado%s", worker_ok ? "" : " (hilo NO iniciado)");
@@ -620,8 +637,7 @@ void clip_twitch_login(void)
 void clip_twitch_logout(void)
 {
 	clear_tokens();
-	notify();
-	set_msg(false, "", NULL);
+	set_msg_quiet(false, "", NULL);
 	blog(LOG_INFO, "[Clipatron] cuenta de Twitch desconectada");
 }
 
