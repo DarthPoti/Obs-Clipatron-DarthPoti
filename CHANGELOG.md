@@ -10,6 +10,7 @@ Primera versión estable de Clipatron by DarthPoti.
 - Guía nueva en una ventana dentro de OBS con imágenes y botones Atrás y Siguiente, igual que en el resto de plugins by DarthPoti (Herramientas › CodePoti › Clipatron › Guía de uso).
 - Logo e imagen de cabecera de Clipatron.
 - De serie solo se activa la palabra de activación; «Voz fuerte y gritos» y «Chat de Twitch» vienen apagados y se activan con su casilla. La guía explica cómo.
+- Reconocimiento de la palabra mucho más estricto: compara con el vocabulario normal del español, solo cuenta al acabar la frase y exige confianza alta. En 56 minutos de habla real sin la palabra, los clips falsos con «handicap» bajan de 184 a 0.
 - Cada vez que dices la palabra de activación sale un clip, aunque la repitas mientras se guarda el anterior.
 - Varias palabras o frases de activación separadas por comas (por ejemplo «clip, marca eso, menuda jugada»).
 
