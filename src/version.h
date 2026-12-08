@@ -8,5 +8,5 @@
 #define CLIPATRON_REPO "DarthPoti/Obs-Clipatron-DarthPoti"
 /* Client ID publico de la app de Twitch (no es secreto) */
 #ifndef CLIPATRON_TWITCH_CLIENT_ID
-#define CLIPATRON_TWITCH_CLIENT_ID ""
+#define CLIPATRON_TWITCH_CLIENT_ID "6mdv3zu7k424u3u6a6r3tgqmenu7hn"
 #endif

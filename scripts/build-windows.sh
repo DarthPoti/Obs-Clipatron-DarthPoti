@@ -31,7 +31,7 @@ for f in "$ROOT"/src/*.c; do
 done
 
 LDFLAGS="-shared -static-libgcc -Wl,--enable-stdcall-fixup"
-LIBS="$VOSK_DIR/libvosk.dll -Wl,-Bstatic -lwinpthread -Wl,-Bdynamic -lwinhttp -lwinmm -lbcrypt -lshell32 -luser32 -lws2_32 -lm"
+LIBS="$VOSK_DIR/libvosk.dll -Wl,-Bstatic -lwinpthread -Wl,-Bdynamic -lwinhttp -lwinmm -lbcrypt -lshell32 -lole32 -luser32 -lws2_32 -lm"
 
 # 1) enlazar sin libobs para saber que funciones vienen de obs.dll
 set +e

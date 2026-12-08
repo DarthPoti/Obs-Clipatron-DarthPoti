@@ -20,6 +20,7 @@
 #ifdef _WIN32
 #include <windows.h>
 #include <shellapi.h>
+#include <objbase.h>
 #else
 #include <spawn.h>
 #include <sys/wait.h>
@@ -402,7 +403,6 @@ static void do_job(const struct job *j)
 	pthread_mutex_unlock(&mtx);
 	if (!have || !uid[0]) {
 		blog(LOG_WARNING, "[Clipatron] clip en Twitch omitido: no hay cuenta de Twitch conectada");
-		set_msg(true, "%s", T_("Twitch.NoConectado"));
 		return;
 	}
 
@@ -474,6 +474,10 @@ static void *worker_main(void *param)
 {
 	(void)param;
 	os_set_thread_name("clipatron-twitch");
+#ifdef _WIN32
+	/* ShellExecute (abrir el navegador) lo pide en hilos propios */
+	CoInitializeEx(NULL, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
+#endif
 	load_tokens();
 	bool validated = false;
 	while (!stopping) {
@@ -522,6 +526,9 @@ static void *worker_main(void *param)
 		if (more)
 			os_event_signal(wake);
 	}
+#ifdef _WIN32
+	CoUninitialize();
+#endif
 	return NULL;
 }
 
