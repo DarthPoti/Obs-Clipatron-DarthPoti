@@ -17,7 +17,7 @@ T = {
   dur='Duración del clip', buf='Buffer de repetición: 70 s',
   tw='Clips en Twitch', conn='Conectar con Twitch', act='twitch.tv/activate', code='Código', ok='Conectado a Twitch como', you='tu_canal', auth='Autorizar',
   trig='Palabra de activación (trigger)', word='Palabra o frase', say='¡Clip!', saved='Clip guardado',
-  chat='Picos de chat', canal='Canal de Twitch', actv='Actividad normal del chat', auto='Automático', sens='Sensibilidad', media='Media', pausa='Pausa entre clips',
+  chat='Chat de Twitch', voz='Voz fuerte y gritos', off='Desactivado de serie', learn='Aprende cómo hablas y salta al gritar', spikes='Picos de mensajes y risas', ex='clip, guarda eso', canal='Canal de Twitch', actv='Actividad normal del chat', auto='Automático', sens='Sensibilidad', media='Media', pausa='Pausa entre clips',
   done='¡LISTO!', folder='Carpeta de grabaciones', hk='Atajo: guardar clip ahora', panel='Panel de creador › Clips',
  ),
  'en': dict(
@@ -30,7 +30,7 @@ T = {
   dur='Clip length', buf='Replay buffer: 70 s',
   tw='Twitch clips', conn='Connect to Twitch', act='twitch.tv/activate', code='Code', ok='Connected to Twitch as', you='your_channel', auth='Authorize',
   trig='Trigger word', word='Word or phrase', say='Clip!', saved='Clip saved',
-  chat='Chat spikes', canal='Twitch channel', actv='Usual chat activity', auto='Automatic', sens='Sensitivity', media='Medium', pausa='Pause between clips',
+  chat='Twitch chat', voz='Loud voice and shouts', off='Off by default', learn='Learns how you talk, fires on shouts', spikes='Message spikes and laughter', ex='clip, save that', canal='Twitch channel', actv='Usual chat activity', auto='Automatic', sens='Sensitivity', media='Medium', pausa='Pause between clips',
   done='ALL SET!', folder='Recordings folder', hk='Hotkey: save clip now', panel='Creator Dashboard › Clips',
  ),
 }
@@ -162,32 +162,38 @@ def p5(t):
     return page(f'''
 <div class="win" style="left:20px;top:40px;width:330px;height:150px">
  <div class="wt">☑ {e(t['trig'])}</div>
- <div style="padding:22px 10px">{row(t['word'], field('clip', 140), 'hl')}</div>
+ <div style="padding:22px 10px">{row(t['word'], field(t['ex'], 160), 'hl')}</div>
 </div>
 <div style="position:absolute;left:378px;top:34px;width:150px;height:70px;background:{LIGHT};color:{BG};border-radius:16px;font:bold 26px/70px 'DejaVu Sans';text-align:center">🎙 {e(t['say'])}</div>
 <div style="position:absolute;left:420px;top:100px;width:0;height:0;border-left:12px solid transparent;border-right:12px solid transparent;border-top:16px solid {LIGHT}"></div>
 <div style="position:absolute;left:370px;top:150px;width:170px;padding:10px;border:2px solid {GREEN};border-radius:8px;font-size:12px;text-align:center">✓ {e(t['saved'])}<div style="font:10px 'DejaVu Sans Mono';color:#aab4c0;margin-top:4px">Clipatron … .mkv</div></div>''')
 
 def p6(t):
+    box = f'<span class="hl" style="display:inline-block;width:13px;height:13px;border:1px solid #6b7889;border-radius:3px;background:#141a22;vertical-align:-2px"></span>'
+    def grp(title, sub):
+        return f'''<div style="margin:10px 0 4px;font-size:12px;font-weight:bold">{box}&nbsp; {e(title)}</div>
+  <div style="margin-left:24px;font-size:10.5px;color:#aab4c0">{e(sub)} · <span style="color:{RED}">{e(t['off'])}</span></div>'''
     return page(f'''
 <div class="win" style="left:30px;top:14px;width:500px;height:232px">
  <div class="wt">Clipatron by DarthPoti</div>
  <div style="padding:6px 14px">
-  <div style="font-size:11px;font-weight:bold;margin:6px 0">☑ {e(t['chat'])}</div>
-  {row(t['canal'], field(t['you']), 'hl')}
-  {row(t['actv'], combo(t['auto']), 'hl')}
-  <div style="border-top:1px solid #2e3947;margin:10px 0"></div>
-  {row(t['sens'], combo(t['media']))}
-  {row(t['pausa'], field('30 s', 80))}
+  {grp(t['voz'], t['learn'])}
+  <div style="border-top:1px solid #2e3947;margin:12px 0 4px"></div>
+  {grp(t['chat'], t['spikes'])}
+  <div style="margin-left:24px">{row(t['canal'], field(t['you'], 160))}</div>
+  <div style="border-top:1px solid #2e3947;margin:8px 0"></div>
+  {row(t['sens'], combo(t['media'], 120))}
  </div>
-</div>''')
+</div>
+<div class="num" style="left:14px;top:50px">1</div>
+<div class="num" style="left:14px;top:102px">2</div>''')
 
 def p7(t):
     return page(f'''
 <div style="position:absolute;top:22px;width:100%;text-align:center;font-weight:bold;font-size:30px;letter-spacing:4px;color:{GREEN}">{e(t['done'])}</div>
 <div class="win" style="left:30px;top:84px;width:240px;height:120px">
  <div class="wt">📁 {e(t['folder'])}</div>
- <div style="padding:10px;font:10px 'DejaVu Sans Mono';line-height:18px;color:#cfd6de">🎞 Clipatron 21-14-03 - palabra.mkv<br>🎞 Clipatron 21-42-51 - voz fuerte.mkv<br>📄 Clipatron-registro.csv</div>
+ <div style="padding:10px;font:10px 'DejaVu Sans Mono';line-height:18px;color:#cfd6de">🎞 Clipatron 21-14-03 - palabra.mkv<br>🎞 Clipatron 21-42-51 - palabra.mkv<br>📄 Clipatron-registro.csv</div>
 </div>
 <div class="win" style="left:290px;top:84px;width:240px;height:120px">
  <div class="wt" style="color:#d6c8ff">🟣 {e(t['panel'])}</div>

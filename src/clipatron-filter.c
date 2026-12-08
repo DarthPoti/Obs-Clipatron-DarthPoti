@@ -522,9 +522,9 @@ static void cp_defaults(obs_data_t *s)
 	char *model = obs_module_file("modelo-es");
 	obs_data_set_default_string(s, "modelo", model ? model : "");
 	bfree(model);
-	obs_data_set_default_bool(s, "voz_activa", true);
+	obs_data_set_default_bool(s, "voz_activa", false);
 	obs_data_set_default_int(s, "voz_sensibilidad", CLIP_SENS_MEDIA);
-	obs_data_set_default_bool(s, "chat_activo", true);
+	obs_data_set_default_bool(s, "chat_activo", false);
 	obs_data_set_default_string(s, "canal", "");
 	obs_data_set_default_int(s, "chat_actividad", CLIP_CHAT_AUTO);
 	obs_data_set_default_int(s, "sensibilidad", 1);
