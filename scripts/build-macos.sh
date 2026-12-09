@@ -9,7 +9,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 : "${OBS_SRC:?Indica OBS_SRC (codigo de OBS Studio)}"
 : "${VOSK_DYLIB:?Indica VOSK_DYLIB (libvosk de la rueda macOS de Vosk)}"
-VERSION=${VERSION:-1.0.0}
+VERSION=${VERSION:-1.0.0-beta.1}
 OUT="$ROOT/build/macos"
 NAME="Clipatron-$VERSION-macos"
 BUNDLE="$OUT/$NAME/clipatron.plugin"
@@ -24,11 +24,27 @@ H
 cp "$VOSK_DYLIB" "$BUNDLE/Contents/MacOS/libvosk.dylib"
 install_name_tool -id @rpath/libvosk.dylib "$BUNDLE/Contents/MacOS/libvosk.dylib"
 
-clang -arch arm64 -arch x86_64 -mmacosx-version-min=11.0 -O2 -std=gnu11 \
-  -Wall -Wno-unused-parameter -Wno-missing-braces \
-  -DCLIPATRON_VERSION="\"$VERSION\"" -DCLIPATRON_UPDATER_POSIX \
-  -I"$OUT/shim" -I"$OBS_SRC/libobs" -I"$OBS_SRC/UI/obs-frontend-api" -I"$ROOT/include" \
-  "$ROOT"/src/*.c -bundle -undefined dynamic_lookup \
+ARCH="-arch arm64 -arch x86_64 -mmacosx-version-min=11.0"
+mkdir -p "$OUT/obj"
+QTDEF=""
+if [ -n "${QT_DIR:-}" ] && [ -d "$QT_DIR/lib/QtWidgets.framework" ]; then
+  # ventana de la guia: cabeceras del Qt de obs-deps; los simbolos de Qt los
+  # pone OBS al cargar el plugin (-undefined dynamic_lookup)
+  QF="$QT_DIR/lib"
+  clang++ $ARCH -O2 -std=c++17 -fPIC -Wall -DQT_NO_DEBUG \
+    -F"$QF" -I"$QF/QtCore.framework/Headers" -I"$QF/QtGui.framework/Headers" -I"$QF/QtWidgets.framework/Headers" \
+    -c "$ROOT/src/guide-qt.cpp" -o "$OUT/obj/guide-qt.o"
+else
+  echo "AVISO: sin QT_DIR; la guia usara las ventanas del sistema"
+  QTDEF="-DCT_NO_QT"
+fi
+for f in "$ROOT"/src/*.c; do
+  clang $ARCH -O2 -std=gnu11 -Wall -Wno-unused-parameter -Wno-missing-braces $QTDEF \
+    -DCLIPATRON_VERSION="\"$VERSION\"" -DCLIPATRON_UPDATER_POSIX \
+    -I"$OUT/shim" -I"$OBS_SRC/libobs" -I"$OBS_SRC/UI/obs-frontend-api" -I"$ROOT/include" \
+    -c "$f" -o "$OUT/obj/$(basename "${f%.c}").o"
+done
+clang++ $ARCH "$OUT"/obj/*.o -bundle -undefined dynamic_lookup \
   "$BUNDLE/Contents/MacOS/libvosk.dylib" -lcurl \
   -Wl,-rpath,@loader_path -o "$BUNDLE/Contents/MacOS/clipatron"
 

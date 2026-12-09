@@ -12,7 +12,7 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 : "${OBS_FRONTEND:=$OBS_LIBOBS/../UI/obs-frontend-api}"
 CC=${CC:-x86_64-w64-mingw32-gcc}
 DLLTOOL=${DLLTOOL:-x86_64-w64-mingw32-dlltool}
-VERSION=${VERSION:-1.0.0}
+VERSION=${VERSION:-1.0.0-beta.1}
 OUT="$ROOT/build/windows"
 OBJ="$OUT/obj"
 rm -rf "$OUT"; mkdir -p "$OBJ" "$OUT/shim"
@@ -31,7 +31,7 @@ for f in "$ROOT"/src/*.c; do
 done
 
 LDFLAGS="-shared -static-libgcc -Wl,--enable-stdcall-fixup"
-LIBS="$VOSK_DIR/libvosk.dll -Wl,-Bstatic -lwinpthread -Wl,-Bdynamic -lwinhttp -lwinmm -lbcrypt -lshell32 -luser32 -lws2_32 -lm"
+LIBS="$VOSK_DIR/libvosk.dll -Wl,-Bstatic -lwinpthread -Wl,-Bdynamic -lwinhttp -lwinmm -lbcrypt -lshell32 -lole32 -luser32 -lws2_32 -lm"
 
 # 1) enlazar sin libobs para saber que funciones vienen de obs.dll
 set +e
@@ -61,6 +61,12 @@ cp "$OUT/clipatron.dll" "$PKG/obs-plugins/64bit/"
 cp "$VOSK_DIR"/libvosk.dll "$VOSK_DIR"/libgcc_s_seh-1.dll "$VOSK_DIR"/libstdc++-6.dll \
    "$VOSK_DIR"/libwinpthread-1.dll "$PKG/obs-plugins/64bit/"
 cp -r "$ROOT/data/." "$PKG/data/obs-plugins/clipatron/"
+# ventana de la guia (compilada aparte con MSVC: build-guia-windows.cmd)
+if [ -n "${GUIA_DLL:-}" ] && [ -f "$GUIA_DLL" ]; then
+  cp "$GUIA_DLL" "$PKG/data/obs-plugins/clipatron/clipatron-guia.dll"
+else
+  echo "AVISO: sin clipatron-guia.dll; la guia usara las ventanas del sistema"
+fi
 if [ -n "${MODEL_DIR:-}" ] && [ -d "$MODEL_DIR" ]; then
   cp -r "$MODEL_DIR" "$PKG/data/obs-plugins/clipatron/modelo-es"
   "$ROOT/scripts/ajustar-modelo.sh" "$PKG/data/obs-plugins/clipatron/modelo-es"

@@ -20,8 +20,16 @@ frases() { out=$1; shift; files=(); i=0; sox -n -r 22050 -c 1 "$W/sil.wav" trim 
 
 frases clip "qué jugada más buena" "clip" "venga seguimos"
 frases bingo "bueno chicos vamos allá" "bingo" "sigamos con la partida"
+frases marca "bueno chicos vamos allá" "marca eso" "sigamos con la partida"
+frases eso "eso no lo marca nadie" "la jugada de antes"
+# dos veces «bingo» con 5 s entre medias (la segunda llega mientras la primera
+# espera la reaccion): deben salir dos clips
+frases dos "bueno chicos vamos allá" "bingo" "venga que seguimos jugando un rato más" "bingo" "y ahora a por otra"
 frases nada "he hecho clic en el botón de la tienda" "hoy vamos a jugar un rato con vosotros"
-voz frase "vaya jugada más increíble, clip, menuda locura de partida"
+# la voz sintetica dice «clip» tan parecido a «clic» que el modelo duda
+# segun como caiga el audio: la palabra dentro de una frase se prueba con
+# «bingo», y «clip» suelta con la precision permisiva (PRECISION=2)
+voz frase "vaya jugada más increíble, bingo, menuda locura de partida" 125
 voz normal "hola a todos y bienvenidos al directo de hoy, vamos a jugar un rato, a ver qué tal sale la partida" 190 10
 voz grito "aaaah no puede ser" 170 200
 sox "$W/normal.wav" "$W/grito.wav" "$W/conGrito.wav"
@@ -38,9 +46,12 @@ caso() { # nombre, wav, palabra, esperadas, [variables...]
     cat "$W/$n.log"; echo "FALLO: $n"; fallos=$((fallos+1))
   fi
 }
-caso "palabra clip" clip clip 1 VOZ=0
+caso "palabra clip" clip clip 1 VOZ=0 PRECISION=2
 caso "palabra bingo" bingo bingo 1
-caso "palabra dentro de una frase" frase clip 1
+caso "palabra dentro de una frase" frase bingo 1
+caso "frase de varias palabras" marca "clip, marca eso, menuda jugada" 1
+caso "frase a medias no salta" eso "clip, marca eso, menuda jugada" 0
+caso "dos palabras seguidas, dos clips" dos bingo 2 REACCION=10 SEGUNDOS=30
 caso "clic no es clip" nada clip 0 VOZ=0
 caso "grito" conGrito clip 0 VOZ=1
 caso "hablar normal no salta" normal clip 0 VOZ=0

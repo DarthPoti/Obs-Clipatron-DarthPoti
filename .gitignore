@@ -5,3 +5,5 @@ build/
 *.zip
 clipatron/
 __pycache__/
+tools/guia/*.html
+tools/marca/*.html

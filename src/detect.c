@@ -358,8 +358,13 @@ static void start_pending(struct clip_engine *e, double t, const char *reason,
 
 bool clip_engine_force(struct clip_engine *e, const char *reason, double t)
 {
-	if (e->pending || t - e->last_trigger < 3.0)
+	if (t - e->last_trigger < 3.0)
 		return false;
+	if (e->pending) {
+		e->ready = true;
+		e->ready_score = e->pending_score;
+		snprintf(e->ready_reason, sizeof(e->ready_reason), "%s", e->pending_reason);
+	}
 	start_pending(e, t, reason, 1.0f);
 	return true;
 }
@@ -367,6 +372,14 @@ bool clip_engine_force(struct clip_engine *e, const char *reason, double t)
 bool clip_engine_tick(struct clip_engine *e, double t, char *reason,
 		      size_t reason_size, float *score)
 {
+	if (e->ready) {
+		e->ready = false;
+		if (reason_size)
+			snprintf(reason, reason_size, "%s", e->ready_reason);
+		if (score)
+			*score = e->ready_score;
+		return true;
+	}
 	if (e->pending) {
 		if (t < e->save_at)
 			return false;

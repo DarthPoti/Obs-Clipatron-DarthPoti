@@ -14,9 +14,32 @@ permissions:
 env:
   OBS_TAG: 30.2.3
   MODEL: vosk-model-small-es-0.42
+  # Qt6 que usa OBS 30.2 (obs-deps): para la ventana de la guia
+  QT_DEPS: 2024-05-08
 
 jobs:
+  guia-windows:
+    # ventana de la guia: MSVC, como el Qt de OBS para Windows
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Qt6 de obs-deps
+        shell: pwsh
+        run: |
+          Invoke-WebRequest -Uri "https://github.com/obsproject/obs-deps/releases/download/$env:QT_DEPS/windows-deps-qt6-$env:QT_DEPS-x64.zip" -OutFile qt6.zip
+          Expand-Archive qt6.zip -DestinationPath deps\qt6
+      - name: Compilar clipatron-guia.dll
+        shell: cmd
+        run: |
+          set QT_DIR=%CD%\deps\qt6
+          call scripts\build-guia-windows.cmd
+      - uses: actions/upload-artifact@v4
+        with:
+          name: guia-windows
+          path: build/guia-windows/clipatron-guia.dll
+
   windows:
+    needs: [guia-windows]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -38,9 +61,13 @@ jobs:
           python3 -m zipfile -e vosk-0.3.45-py3-none-win_amd64.whl whl
           curl -fsSL -o modelo.zip "https://alphacephei.com/vosk/models/$MODEL.zip"
           python3 -m zipfile -e modelo.zip .
+      - uses: actions/download-artifact@v4
+        with:
+          name: guia-windows
+          path: deps/guia
       - name: Compilar e instalador
         run: |
-          OBS_LIBOBS=deps/obs-studio/libobs VOSK_DIR=deps/whl/vosk \
+          OBS_LIBOBS=deps/obs-studio/libobs VOSK_DIR=deps/whl/vosk GUIA_DLL=deps/guia/clipatron-guia.dll \
           MODEL_DIR="deps/$MODEL" scripts/build-windows.sh
       - uses: actions/upload-artifact@v4
         with:
@@ -58,7 +85,7 @@ jobs:
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then V="${GITHUB_REF#refs/tags/v}"; else V="0.0.0-dev"; fi
           echo "VERSION=$V" >> "$GITHUB_ENV"
       - name: Herramientas
-        run: sudo apt-get update && sudo apt-get install -y libobs-dev libcurl4-openssl-dev xvfb espeak-ng sox
+        run: sudo apt-get update && sudo apt-get install -y libobs-dev libcurl4-openssl-dev qt6-base-dev pkg-config xvfb espeak-ng sox
       - name: Dependencias
         run: |
           mkdir -p deps && cd deps
@@ -92,8 +119,10 @@ jobs:
           unzip -q vosk-0.3.44-*.whl -d whl
           curl -fsSL -o modelo.zip "https://alphacephei.com/vosk/models/$MODEL.zip"
           unzip -q modelo.zip
+          curl -fsSL -o qt6.tar.xz "https://github.com/obsproject/obs-deps/releases/download/$QT_DEPS/macos-deps-qt6-$QT_DEPS-universal.tar.xz"
+          mkdir -p qt6 && tar -xf qt6.tar.xz -C qt6
       - name: Compilar
-        run: OBS_SRC=deps/obs-studio VOSK_DYLIB=deps/whl/vosk/libvosk.dyld MODEL_DIR="deps/$MODEL" scripts/build-macos.sh
+        run: OBS_SRC=deps/obs-studio VOSK_DYLIB=deps/whl/vosk/libvosk.dyld QT_DIR=deps/qt6 MODEL_DIR="deps/$MODEL" scripts/build-macos.sh
       - uses: actions/upload-artifact@v4
         with:
           name: macos
@@ -105,15 +134,26 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+      # solo los paquetes (clipatron-guia.dll ya va dentro del de Windows)
       - uses: actions/download-artifact@v4
         with:
+          name: windows
           path: dist
-          merge-multiple: true
+      - uses: actions/download-artifact@v4
+        with:
+          name: linux
+          path: dist
+      - uses: actions/download-artifact@v4
+        with:
+          name: macos
+          path: dist
       - name: Huellas SHA-256
         run: cd dist && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt
+      - name: Descripcion (cabecera + novedades de esta version)
+        run: scripts/notas-release.sh "${GITHUB_REF_NAME#v}" > notas.md && cat notas.md
       - uses: softprops/action-gh-release@v2
         with:
           name: Clipatron ${{ github.ref_name }}
-          body_path: CHANGELOG.md
+          body_path: notas.md
           prerelease: ${{ contains(github.ref_name, '-') }}
           files: dist/*

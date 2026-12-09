@@ -17,6 +17,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include "guide.h"
+#include "guide-qt.h"
+#include "qtbridge.h"
 #include "version.h"
 
 #define GUIDE_STEPS 7
@@ -172,8 +174,94 @@ static void *guide_thread(void *param)
 	return NULL;
 }
 
+/* ---------- ventana propia dentro de OBS (Qt) ---------- */
+
+static ct_guide_qt_show_fn load_qt_guide(void)
+{
+	return clip_qt_guide_fn();
+}
+
+static const char *guide_lang(void)
+{
+	const char *loc = obs_get_locale();
+	return loc && strncmp(loc, "es", 2) == 0 ? "es" : "en";
+}
+
+static char *guide_image(const char *name)
+{
+	struct dstr rel = {0};
+	dstr_printf(&rel, "guia/%s/%s.png", guide_lang(), name);
+	char *relpath = obs_module_file(rel.array);
+	dstr_free(&rel);
+	/* ruta absoluta: en Windows obs_module_file la da relativa */
+	char *path = relpath ? os_get_abs_path_ptr(relpath) : NULL;
+	bfree(relpath);
+	return path;
+}
+
+/* Arma las paginas y abre la ventana. after_update: empieza por las
+ * novedades y se salta la bienvenida. */
+static bool show_qt_guide(bool after_update)
+{
+	ct_guide_qt_show_fn fn = load_qt_guide();
+	void *parent = obs_frontend_get_main_window();
+	if (!fn || !parent)
+		return false;
+
+	struct ct_guide_page pages[GUIDE_STEPS + 1];
+	char *imgs[GUIDE_STEPS + 1] = {0};
+	struct dstr chips[GUIDE_STEPS + 1] = {0};
+	struct dstr news_title = {0}, footer = {0};
+	int n = 0;
+
+	dstr_printf(&news_title, "%s %s", obs_module_text("Guia.TituloNovedades"), CLIPATRON_VERSION);
+	for (int i = 1; i <= GUIDE_STEPS; i++) {
+		/* menu: novedades despues de la bienvenida; tras actualizar: primero
+		 * las novedades y sin bienvenida */
+		if ((after_update && i == 1) || (!after_update && i == 2)) {
+			dstr_copy(&chips[n], obs_module_text("Guia.ChipNovedades"));
+			imgs[n] = guide_image("novedades");
+			pages[n] = (struct ct_guide_page){chips[n].array, news_title.array,
+							  obs_module_text("Guia.Novedades"), imgs[n]};
+			n++;
+			if (after_update)
+				continue;
+		}
+		char key[32], tkey[32], img[16];
+		snprintf(key, sizeof(key), "Guia.%d", i);
+		snprintf(tkey, sizeof(tkey), "Guia.Titulo%d", i);
+		snprintf(img, sizeof(img), "paso-%d", i);
+		dstr_printf(&chips[n], obs_module_text("Guia.Chip"), i, GUIDE_STEPS);
+		imgs[n] = guide_image(img);
+		pages[n] = (struct ct_guide_page){chips[n].array, obs_module_text(tkey), obs_module_text(key),
+						  imgs[n]};
+		n++;
+	}
+	dstr_printf(&footer, "Clipatron %s by DarthPoti", CLIPATRON_VERSION);
+	struct ct_guide_labels labels = {
+		obs_module_text("Guia.TituloVentana"), obs_module_text("Guia.Atras"),
+		obs_module_text("Guia.Siguiente"),     obs_module_text("Guia.Cerrar"),
+		obs_module_text("Guia.Terminar"),      footer.array,
+	};
+	bool ok = fn(CT_GUIDE_ABI, parent, &labels, pages, n, 0) == 1;
+
+	for (int i = 0; i < n; i++) {
+		bfree(imgs[i]);
+		dstr_free(&chips[i]);
+	}
+	dstr_free(&news_title);
+	dstr_free(&footer);
+	return ok;
+}
+
+/* Desde el hilo de la interfaz (menu o arranque de OBS). Si la ventana Qt
+ * no esta disponible, usa las ventanas del sistema de antes. */
 static void start_guide(void)
 {
+	if (show_qt_guide(guide_after_update)) {
+		guide_after_update = false;
+		return;
+	}
 	if (guide_open)
 		return;
 	guide_open = true;
@@ -226,7 +314,7 @@ static void on_event(enum obs_frontend_event ev, void *data)
 
 void clipatron_guide_init(void)
 {
-	obs_frontend_add_tools_menu_item(obs_module_text("Menu.Guia"), menu_guide, NULL);
+	clip_menu_add(obs_module_text("Menu.Sub.Guia"), obs_module_text("Menu.Guia"), -1, menu_guide, NULL);
 	obs_frontend_add_event_callback(on_event, NULL);
 }
 
