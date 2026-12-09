@@ -8,7 +8,7 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 : "${VOSK_DIR:?Indica VOSK_DIR (carpeta con libvosk.so)}"
-VERSION=${VERSION:-1.0.0}
+VERSION=${VERSION:-1.0.0-beta.1}
 OBS_INC=${OBS_INC:-/usr/include/obs}
 OUT="$ROOT/build/linux"
 NAME="Clipatron-$VERSION-linux-x86_64"

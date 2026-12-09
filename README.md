@@ -6,7 +6,7 @@
 
 Autor: DarthPoti · Licencia GPL-3.0-or-later · Windows, macOS y Linux · OBS 30 o superior
 
-> Versión 1.0 estable y totalmente funcional. Gratis y sin servicios de pago. Más plugins en [codepoti.com](https://codepoti.com).
+> Versión 1.0.0-beta.1: beta pública, con todas las funciones y en pruebas en directos reales. Gratis y sin servicios de pago. Más plugins en [codepoti.com](https://codepoti.com).
 
 ## Qué hace
 

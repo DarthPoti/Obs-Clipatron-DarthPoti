@@ -1,6 +1,6 @@
 # Guía de instalación de Clipatron by DarthPoti
 
-Autor: DarthPoti · Versión 1.0.0
+Autor: DarthPoti · Versión 1.0.0-beta.1
 
 ## 1. Instalar
 

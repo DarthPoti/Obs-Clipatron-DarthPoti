@@ -1,7 +1,7 @@
 # Historial de versiones
 
-## 1.0.0 - 2026-12-08
-Primera versión estable de Clipatron by DarthPoti.
+## 1.0.0-beta.1 - 2026-12-09
+Versión beta pública de Clipatron by DarthPoti: ya tiene todo lo que llevará la 1.0.0 y falta terminar de probarla en directos reales. Si algo falla, cuéntalo en Issues.
 
 - Nuevo: «Dónde guardar el clip»: en tu PC, en tu canal de Twitch o en los dos.
 - Conexión con tu cuenta de Twitch con un código (twitch.tv/activate), sin contraseñas. Se puede desconectar cuando quieras.

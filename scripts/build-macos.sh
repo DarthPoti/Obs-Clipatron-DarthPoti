@@ -9,7 +9,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 : "${OBS_SRC:?Indica OBS_SRC (codigo de OBS Studio)}"
 : "${VOSK_DYLIB:?Indica VOSK_DYLIB (libvosk de la rueda macOS de Vosk)}"
-VERSION=${VERSION:-1.0.0}
+VERSION=${VERSION:-1.0.0-beta.1}
 OUT="$ROOT/build/macos"
 NAME="Clipatron-$VERSION-macos"
 BUNDLE="$OUT/$NAME/clipatron.plugin"

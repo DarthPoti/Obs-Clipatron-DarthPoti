@@ -85,7 +85,7 @@ def news(t, ver):
     return page(f'''<div style="position:absolute;left:44px;top:58px;width:140px;height:140px">{ICON}</div>
 <div style="position:absolute;left:214px;top:40px">
  <div style="color:{RED};font-size:14px;letter-spacing:3px;font-weight:bold">{e(t['news'])}</div>
- <div class="logo" style="font-size:48px;line-height:58px">v{ver}</div>
+ <div class="logo" style="font-size:{34 if len(ver) > 6 else 48}px;line-height:58px;white-space:nowrap">v{ver}</div>
  {items}
 </div>''')
 
@@ -205,7 +205,7 @@ def p7(t):
 <div style="position:absolute;top:220px;width:100%;text-align:center;font-size:12px;color:#aab4c0">⌨ {e(t['hk'])}</div>''')
 
 if __name__ == '__main__':
-    ver = sys.argv[1] if len(sys.argv) > 1 else '1.0.0'
+    ver = sys.argv[1] if len(sys.argv) > 1 else '1.0.0-beta.1'
     for lang, t in T.items():
         pages = {'paso-1': p1(t), 'paso-2': p2(t), 'paso-3': p3(t), 'paso-4': p4(t),
                  'paso-5': p5(t), 'paso-6': p6(t), 'paso-7': p7(t), 'novedades': news(t, ver)}
