@@ -205,7 +205,7 @@ def p7(t):
 <div style="position:absolute;top:220px;width:100%;text-align:center;font-size:12px;color:#aab4c0">⌨ {e(t['hk'])}</div>''')
 
 if __name__ == '__main__':
-    ver = sys.argv[1] if len(sys.argv) > 1 else '1.0.0-beta.1'
+    ver = sys.argv[1] if len(sys.argv) > 1 else '1.0.0'
     for lang, t in T.items():
         pages = {'paso-1': p1(t), 'paso-2': p2(t), 'paso-3': p3(t), 'paso-4': p4(t),
                  'paso-5': p5(t), 'paso-6': p6(t), 'paso-7': p7(t), 'novedades': news(t, ver)}

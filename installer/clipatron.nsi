@@ -12,7 +12,7 @@ ${StrLoc}
 ${UnStrLoc}
 
 !ifndef VERSION
-  !define VERSION "1.0.0-beta.1"
+  !define VERSION "1.0.0"
 !endif
 
 Name "Clipatron by DarthPoti ${VERSION}"
