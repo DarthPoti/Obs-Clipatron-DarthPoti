@@ -42,7 +42,7 @@ Una señal muy fuerte basta; dos medias juntas (grito + chat) también. Clipatro
 | Título del clip de Twitch | Vacío = el título de tu directo |
 | Marcador en el VOD | Sí |
 
-Atajos de teclado: «Clipatron: guardar clip ahora» y «Clipatron: activar/pausar detección».
+Atajos de teclado: «Clipatron: guardar clip ahora» y «Clipatron: activar/pausar detección». En Ajustes › Atajos de teclado salen bajo el nombre de la fuente que lleva el filtro (tu micro); lo más fácil es escribir «Clipatron» en el buscador.
 
 ## Instalación
 

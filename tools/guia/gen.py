@@ -10,7 +10,7 @@ T = {
  'es': dict(
   tag='Guarda tus mejores momentos del directo sin tocar nada',
   b1='Gratis', b2='Voz en tu PC', b3='Clips en Twitch', b4='Win · Mac · Linux',
-  news='NOVEDADES', n1='Clips en tu canal de Twitch', n2='Marcador en el VOD', n3='Guía nueva con imágenes',
+  news='NOVEDADES', n1='Arreglado: «guardar clip ahora»', n2='Atajos bajo el nombre del micro', n3='Búscalos con «Clipatron»',
   mixer='Mezclador de audio', mic='Mic/Aux', desk='Audio del escritorio', filt='Filtros', props='Propiedades', hide='Ocultar',
   afilt='Filtros de audio', f1='Compresor', f2='Supresión de ruido', f3='Puerta de ruido',
   dest='Dónde guardar el clip', d1='En mi PC (buffer de repetición)', d2='En mi canal de Twitch', d3='En mi PC y en Twitch',
@@ -23,7 +23,7 @@ T = {
  'en': dict(
   tag='Saves your best stream moments hands-free',
   b1='Free', b2='Voice on your PC', b3='Twitch clips', b4='Win · Mac · Linux',
-  news="WHAT'S NEW", n1='Clips on your Twitch channel', n2='VOD marker', n3='New guide with pictures',
+  news="WHAT'S NEW", n1='Fixed: «save clip now»', n2='Hotkeys under your mic name', n3='Search them with «Clipatron»',
   mixer='Audio Mixer', mic='Mic/Aux', desk='Desktop Audio', filt='Filters', props='Properties', hide='Hide',
   afilt='Audio filters', f1='Compressor', f2='Noise Suppression', f3='Noise Gate',
   dest='Where to save the clip', d1='On my PC (replay buffer)', d2='On my Twitch channel', d3='On my PC and on Twitch',
@@ -205,7 +205,7 @@ def p7(t):
 <div style="position:absolute;top:220px;width:100%;text-align:center;font-size:12px;color:#aab4c0">⌨ {e(t['hk'])}</div>''')
 
 if __name__ == '__main__':
-    ver = sys.argv[1] if len(sys.argv) > 1 else '1.0.0'
+    ver = sys.argv[1] if len(sys.argv) > 1 else '1.0.1'
     for lang, t in T.items():
         pages = {'paso-1': p1(t), 'paso-2': p2(t), 'paso-3': p3(t), 'paso-4': p4(t),
                  'paso-5': p5(t), 'paso-6': p6(t), 'paso-7': p7(t), 'novedades': news(t, ver)}
