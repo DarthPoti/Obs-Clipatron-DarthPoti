@@ -1,5 +1,10 @@
 # Historial de versiones
 
+## 1.0.1 - 2026-12-14
+- Arreglado: el atajo «Clipatron: guardar clip ahora» no aparecía en Ajustes › Atajos de teclado después de reiniciar OBS (solo salían «activar» y «pausar detección»). OBS no deja registrar atajos sueltos en los filtros guardados en la escena.
+- Los tres atajos de Clipatron salen ahora bajo el nombre de tu micro (la fuente que lleva el filtro) y se guardan con él. Para encontrarlos, escribe «Clipatron» en el buscador de Atajos de teclado.
+- Si ya tenías teclas asignadas a «activar/pausar detección», hay que volver a asignarlas una vez.
+
 ## 1.0.0 - 2026-12-14
 Primera versión estable de Clipatron by DarthPoti. Es la beta 1.0.0-beta.1 dada por buena, sin cambios de funcionamiento.
 

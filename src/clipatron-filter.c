@@ -116,6 +116,7 @@ struct clipatron {
 
 	obs_hotkey_id hk_clip;
 	obs_hotkey_pair_id hk_pause;
+	bool hk_done; /* atajos ya registrados en la fuente del micro */
 	bool autostart_ref;
 };
 
@@ -731,12 +732,36 @@ static void update_chat(struct clipatron *cp)
 
 /* ---------- motor ---------- */
 
+static void hk_clip(void *data, obs_hotkey_id id, obs_hotkey_t *hk, bool pressed);
+static bool hk_on(void *data, obs_hotkey_pair_id id, obs_hotkey_t *hk, bool pressed);
+static bool hk_off(void *data, obs_hotkey_pair_id id, obs_hotkey_t *hk, bool pressed);
+
+/* Atajos en la fuente a la que esta puesto el filtro (el micro): salen en
+ * Ajustes > Atajos de teclado bajo el nombre del micro y se guardan con el.
+ * El padre no se conoce al crear el filtro, por eso se hace desde el hilo. */
+static void register_hotkeys(struct clipatron *cp)
+{
+	if (cp->hk_done)
+		return;
+	obs_source_t *parent = obs_filter_get_parent(cp->source);
+	if (!parent)
+		return;
+	cp->hk_done = true;
+	cp->hk_clip = obs_hotkey_register_source(parent, "clipatron.clip", T_("Atajo.Clip"), hk_clip, cp);
+	cp->hk_pause = obs_hotkey_pair_register_source(parent, "clipatron.activar", T_("Atajo.Activar"),
+						       "clipatron.pausar", T_("Atajo.Pausar"), hk_on, hk_off, cp, cp);
+	blog(cp->hk_clip != OBS_INVALID_HOTKEY_ID ? LOG_INFO : LOG_WARNING,
+	     "[Clipatron] atajos de teclado en \"%s\"%s", obs_source_get_name(parent),
+	     cp->hk_clip != OBS_INVALID_HOTKEY_ID ? "" : " (no se pudieron registrar)");
+}
+
 static void *eng_thread(void *data)
 {
 	struct clipatron *cp = data;
 	os_set_thread_name("clipatron-motor");
 	while (!cp->stop) {
 		os_sleep_ms(100);
+		register_hotkeys(cp);
 		double t = now_s();
 		char why[96];
 		float score = 0.0f;
@@ -1119,9 +1144,11 @@ static void *cp_create(obs_data_t *settings, obs_source_t *source)
 	cp->rec_thread_ok = pthread_create(&cp->rec_thread, NULL, rec_thread, cp) == 0;
 	cp->eng_thread_ok = pthread_create(&cp->eng_thread, NULL, eng_thread, cp) == 0;
 	clip_twitch_watch(source, true);
-	cp->hk_clip = obs_hotkey_register_source(source, "clipatron.clip", T_("Atajo.Clip"), hk_clip, cp);
-	cp->hk_pause = obs_hotkey_pair_register_source(source, "clipatron.activar", T_("Atajo.Activar"),
-						       "clipatron.pausar", T_("Atajo.Pausar"), hk_on, hk_off, cp, cp);
+	/* Los atajos se registran en la fuente del micro (register_hotkeys), no
+	 * en el filtro: OBS carga los filtros como fuentes privadas y en ellas
+	 * obs_hotkey_register_source no registra nada. */
+	cp->hk_clip = OBS_INVALID_HOTKEY_ID;
+	cp->hk_pause = OBS_INVALID_HOTKEY_PAIR_ID;
 	return cp;
 }
 
@@ -1129,14 +1156,17 @@ static void cp_destroy(void *data)
 {
 	struct clipatron *cp = data;
 	clip_twitch_watch(cp->source, false);
-	obs_hotkey_unregister(cp->hk_clip);
-	obs_hotkey_pair_unregister(cp->hk_pause);
 	cp->stop = true;
 	os_event_signal(cp->wake);
 	if (cp->rec_thread_ok)
 		pthread_join(cp->rec_thread, NULL);
 	if (cp->eng_thread_ok)
 		pthread_join(cp->eng_thread, NULL);
+	/* despues de parar el hilo que los registra */
+	if (cp->hk_clip != OBS_INVALID_HOTKEY_ID)
+		obs_hotkey_unregister(cp->hk_clip);
+	if (cp->hk_pause != OBS_INVALID_HOTKEY_PAIR_ID)
+		obs_hotkey_pair_unregister(cp->hk_pause);
 	clip_chat_stop(cp->chat);
 	if (cp->autostart_ref)
 		clip_replay_autostart_ref(false);
